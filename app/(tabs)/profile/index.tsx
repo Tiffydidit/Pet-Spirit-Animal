@@ -12,7 +12,6 @@ import { COLORS } from '@/constants/SpiritColors';
 import { StarField } from '@/components/StarField';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { getDeviceId } from '@/utils/device';
-import { apiCall } from '@/utils/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { authClient } from '@/lib/auth';
 
@@ -33,13 +32,13 @@ interface MBTIData {
 
 interface ProfileData {
   spirit_animal: {
-    name: string;
-    emoji: string;
+    animal_name: string;
+    animal_emoji: string;
     growth_stage: number;
     symbolism: string;
-  };
-  birth_chart: BirthChart;
-  mbti: MBTIData;
+  } | null;
+  birth_chart: BirthChart | null;
+  mbti: MBTIData | null;
 }
 
 function getGrowthLabel(stage: number): string {
@@ -129,15 +128,42 @@ export default function ProfileScreen() {
 
   async function loadProfile() {
     console.log('[Profile] Loading profile data');
+    setError('');
     try {
       const deviceId = await getDeviceId();
-      const data = await apiCall(`/api/users/profile?device_id=${deviceId}`);
-      console.log('[Profile] Profile data loaded:', data);
-      setProfile(data);
-      Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
+      console.log('[Profile] Fetching /api/users/profile for device_id:', deviceId);
+      const { BACKEND_URL, getBearerToken } = await import('@/utils/api');
+      const token = await getBearerToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const response = await fetch(
+        `${BACKEND_URL}/api/users/profile?device_id=${deviceId}`,
+        { headers }
+      );
+      console.log('[Profile] Profile response status:', response.status);
+      if (response.status === 404 || response.status === 204) {
+        console.log('[Profile] No profile found — user needs to complete onboarding');
+        setError('incomplete');
+        return;
+      }
+      if (!response.ok) {
+        const text = await response.text();
+        console.error('[Profile] Profile API error:', response.status, text);
+        setError('error');
+        return;
+      }
+      const data = await response.json();
+      console.log('[Profile] Profile data loaded:', JSON.stringify(data));
+      if (!data || (!data.spirit_animal && !data.birth_chart && !data.mbti)) {
+        console.log('[Profile] Empty profile data — user needs to complete onboarding');
+        setError('incomplete');
+      } else {
+        setProfile(data);
+        Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
+      }
     } catch (e) {
       console.error('[Profile] Failed to load profile:', e);
-      setError('Could not load your cosmic profile. Please try again.');
+      setError('error');
     } finally {
       setLoading(false);
     }
@@ -175,14 +201,42 @@ export default function ProfileScreen() {
     );
   }
 
-  if (error || !profile) {
+  if (error === 'incomplete' || (!error && !profile)) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <StarField count={30} />
+        <View style={styles.loadingContainer}>
+          <Text style={styles.errorEmoji}>🌙</Text>
+          <Text style={styles.errorText}>Complete onboarding to see your cosmic profile</Text>
+          <AnimatedPressable
+            onPress={() => {
+              console.log('[Profile] Start onboarding button pressed');
+              router.push('/onboarding/birth-date');
+            }}
+            style={styles.retryButton}
+          >
+            <Text style={styles.retryButtonText}>Begin Journey</Text>
+          </AnimatedPressable>
+        </View>
+      </View>
+    );
+  }
+
+  if (error === 'error') {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <StarField count={30} />
         <View style={styles.loadingContainer}>
           <Text style={styles.errorEmoji}>✨</Text>
-          <Text style={styles.errorText}>{error || 'No profile data found'}</Text>
-          <AnimatedPressable onPress={loadProfile} style={styles.retryButton}>
+          <Text style={styles.errorText}>Could not load your cosmic profile. Please try again.</Text>
+          <AnimatedPressable
+            onPress={() => {
+              console.log('[Profile] Retry button pressed');
+              setLoading(true);
+              loadProfile();
+            }}
+            style={styles.retryButton}
+          >
             <Text style={styles.retryButtonText}>Try Again</Text>
           </AnimatedPressable>
         </View>
@@ -190,10 +244,15 @@ export default function ProfileScreen() {
     );
   }
 
+  if (!profile) return null;
+
   const { spirit_animal, birth_chart, mbti } = profile;
   const growthStage = Number(spirit_animal?.growth_stage ?? 0);
   const growthLabel = getGrowthLabel(growthStage);
   const mbtiType = mbti?.type ?? '????';
+  const animalName = spirit_animal?.animal_name ?? 'Spirit Animal';
+  const animalEmoji = spirit_animal?.animal_emoji ?? '🔮';
+  const animalSymbolism = spirit_animal?.symbolism ?? 'Your spirit animal carries deep cosmic meaning.';
 
   const chartRows = [
     { symbol: '☀️', label: 'Sun Sign', value: birth_chart?.sun_sign },
@@ -236,9 +295,9 @@ export default function ProfileScreen() {
 
         {/* Spirit Animal Card */}
         <View style={styles.animalCard}>
-          <Text style={styles.animalCardEmoji}>{spirit_animal?.emoji ?? '🔮'}</Text>
+          <Text style={styles.animalCardEmoji}>{animalEmoji}</Text>
           <View style={styles.animalCardInfo}>
-            <Text style={styles.animalCardName}>{spirit_animal?.name ?? 'Spirit Animal'}</Text>
+            <Text style={styles.animalCardName}>{animalName}</Text>
             <View style={styles.stageBadge}>
               <Text style={styles.stageBadgeText}>{growthLabel}</Text>
             </View>
@@ -298,7 +357,7 @@ export default function ProfileScreen() {
           </View>
           {symbolismExpanded && (
             <Text style={styles.symbolismText}>
-              {spirit_animal?.symbolism ?? 'Your spirit animal carries deep cosmic meaning.'}
+              {animalSymbolism}
             </Text>
           )}
         </AnimatedPressable>

@@ -56,10 +56,10 @@ export default function EntryScreen() {
     try {
       const deviceId = await getDeviceId();
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      console.log('[App] Initializing with device_id:', deviceId, 'timezone:', timezone);
+      console.log('[App] Initializing with device_id:', deviceId, 'timezone:', timezone, 'auth_user_id:', user?.id ?? null);
       const data = await apiCall('/api/users/init', {
         method: 'POST',
-        body: JSON.stringify({ device_id: deviceId, timezone }),
+        body: JSON.stringify({ device_id: deviceId, timezone, auth_user_id: user?.id ?? null }),
       });
       console.log('[App] Init response:', data);
       hasNavigated.current = true;
