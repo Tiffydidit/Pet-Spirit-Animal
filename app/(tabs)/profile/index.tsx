@@ -36,6 +36,7 @@ interface ProfileData {
     animal_emoji: string;
     growth_stage: number;
     symbolism: string;
+    personal_connection: string;
   } | null;
   birth_chart: BirthChart | null;
   mbti: MBTIData | null;
@@ -118,6 +119,7 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [symbolismExpanded, setSymbolismExpanded] = useState(false);
+  const [connectionExpanded, setConnectionExpanded] = useState(false);
   const [error, setError] = useState('');
   const [signingOut, setSigningOut] = useState(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -172,6 +174,11 @@ export default function ProfileScreen() {
   function toggleSymbolism() {
     console.log('[Profile] Symbolism section toggled, expanded:', !symbolismExpanded);
     setSymbolismExpanded((v) => !v);
+  }
+
+  function toggleConnection() {
+    console.log('[Profile] Your Connection section toggled, expanded:', !connectionExpanded);
+    setConnectionExpanded((v) => !v);
   }
 
   async function handleSignOut() {
@@ -253,6 +260,7 @@ export default function ProfileScreen() {
   const animalName = spirit_animal?.animal_name ?? 'Spirit Animal';
   const animalEmoji = spirit_animal?.animal_emoji ?? '🔮';
   const animalSymbolism = spirit_animal?.symbolism ?? 'Your spirit animal carries deep cosmic meaning.';
+  const personalConnection = spirit_animal?.personal_connection ?? '';
 
   const chartRows = [
     { symbol: '☀️', label: 'Sun Sign', value: birth_chart?.sun_sign },
@@ -361,6 +369,24 @@ export default function ProfileScreen() {
             </Text>
           )}
         </AnimatedPressable>
+
+        {/* Your Connection expandable */}
+        {personalConnection ? (
+          <AnimatedPressable onPress={toggleConnection} style={styles.symbolismCard}>
+            <View style={styles.symbolismHeader}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionIcon}>💫</Text>
+                <Text style={styles.connectionTitle}>Your Connection</Text>
+              </View>
+              <Text style={styles.expandIcon}>{connectionExpanded ? '▲' : '▼'}</Text>
+            </View>
+            {connectionExpanded && (
+              <Text style={styles.symbolismText}>
+                {personalConnection}
+              </Text>
+            )}
+          </AnimatedPressable>
+        ) : null}
       </Animated.ScrollView>
     </View>
   );
@@ -666,5 +692,10 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     lineHeight: 24,
     marginTop: 12,
+  },
+  connectionTitle: {
+    fontSize: 17,
+    fontFamily: 'Cinzel_700Bold',
+    color: COLORS.primary,
   },
 });
