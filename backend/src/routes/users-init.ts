@@ -7,7 +7,7 @@ import type { App } from '../index.js';
 export function registerUsersInitRoutes(app: App, fastify: FastifyInstance) {
   fastify.post('/api/users/init', {
     schema: {
-      description: 'Initialize or retrieve a user by device_id',
+      description: 'Initialize or retrieve a user by device_id or auth_user_id',
       tags: ['users'],
       body: {
         type: 'object',
@@ -15,6 +15,7 @@ export function registerUsersInitRoutes(app: App, fastify: FastifyInstance) {
         properties: {
           device_id: { type: 'string' },
           timezone: { type: 'string' },
+          auth_user_id: { type: 'string' },
         },
       },
       response: {
@@ -28,26 +29,56 @@ export function registerUsersInitRoutes(app: App, fastify: FastifyInstance) {
         },
       },
     },
-  }, async (request: FastifyRequest<{ Body: { device_id: string; timezone: string } }>, reply: FastifyReply) => {
-    const { device_id, timezone } = request.body;
-    app.logger.info({ device_id }, 'Initializing user');
+  }, async (request: FastifyRequest<{ Body: { device_id: string; timezone: string; auth_user_id?: string } }>, reply: FastifyReply) => {
+    const { device_id, timezone, auth_user_id } = request.body;
+    app.logger.info({ device_id, auth_user_id }, 'Initializing user');
 
     try {
-      const existingUsers = await app.db.select().from(schema.users)
-        .where(eq(schema.users.device_id, device_id))
-        .limit(1);
+      let user = null;
 
-      let user = existingUsers.length > 0 ? existingUsers[0] : null;
+      // If auth_user_id provided, try to find existing user by auth_user_id first
+      if (auth_user_id) {
+        const authUsers = await app.db.select().from(schema.users)
+          .where(eq(schema.users.auth_user_id, auth_user_id))
+          .limit(1);
 
+        if (authUsers.length > 0) {
+          user = authUsers[0];
+          app.logger.info({ userId: user.id, auth_user_id }, 'User found by auth_user_id');
+        }
+      }
+
+      // If not found by auth_user_id, try to find by device_id
+      if (!user) {
+        const deviceUsers = await app.db.select().from(schema.users)
+          .where(eq(schema.users.device_id, device_id))
+          .limit(1);
+
+        if (deviceUsers.length > 0) {
+          user = deviceUsers[0];
+          // If auth_user_id provided and user was found by device_id, link them
+          if (auth_user_id && !user.auth_user_id) {
+            await app.db.update(schema.users)
+              .set({ auth_user_id })
+              .where(eq(schema.users.id, user.id))
+              .execute();
+            user.auth_user_id = auth_user_id;
+            app.logger.info({ userId: user.id, auth_user_id }, 'Linked auth_user_id to existing device user');
+          }
+        }
+      }
+
+      // If still not found, create new user
       if (!user) {
         const userId = randomUUID();
         const [newUser] = await app.db.insert(schema.users).values({
           id: userId,
           device_id,
           timezone,
+          auth_user_id: auth_user_id || null,
         }).returning();
         user = newUser;
-        app.logger.info({ userId }, 'New user created');
+        app.logger.info({ userId, auth_user_id }, 'New user created');
       }
 
       // Fetch spirit animal
@@ -65,7 +96,7 @@ export function registerUsersInitRoutes(app: App, fastify: FastifyInstance) {
         } : null,
       };
     } catch (error) {
-      app.logger.error({ err: error, device_id }, 'Failed to initialize user');
+      app.logger.error({ err: error, device_id, auth_user_id }, 'Failed to initialize user');
       throw error;
     }
   });

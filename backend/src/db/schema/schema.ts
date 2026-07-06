@@ -3,6 +3,7 @@ import { pgTable, text, timestamp, numeric, jsonb } from 'drizzle-orm/pg-core';
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
   device_id: text('device_id').unique().notNull(),
+  auth_user_id: text('auth_user_id'),
   timezone: text('timezone'),
   birth_date: text('birth_date'),
   birth_time: text('birth_time'),

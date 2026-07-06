@@ -62,6 +62,29 @@ describe("API Integration Tests", () => {
     await expectStatus(res, 400);
   });
 
+  // ========== User Profile Tests ==========
+
+  test("Get user profile by device_id", async () => {
+    const res = await api(`/api/users/profile?device_id=${deviceId}`);
+    await expectStatus(res, 200);
+    const data = await res.json();
+    expect(data.user).toBeDefined();
+    expect(typeof data.user).toBe("object");
+    expect(data.birth_chart).toBeDefined();
+  });
+
+  test("Get user profile without device_id returns 400", async () => {
+    const res = await api(`/api/users/profile`);
+    await expectStatus(res, 400);
+  });
+
+  test("Get user profile with nonexistent device_id returns 404", async () => {
+    const res = await api(`/api/users/profile?device_id=nonexistent-device-id-${Date.now()}`);
+    await expectStatus(res, 404);
+    const data = await res.json();
+    expect(data.error).toBeDefined();
+  });
+
   // ========== Birth Info Tests ==========
 
   test("Save birth info and calculate astrological signs", async () => {
