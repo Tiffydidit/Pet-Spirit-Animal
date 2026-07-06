@@ -136,8 +136,8 @@ export default function AuthScreen() {
     try {
       console.log('[AuthScreen] Calling signUpWithEmail');
       await signUpWithEmail(email.trim(), password, name.trim());
-      console.log('[AuthScreen] Sign up successful, navigating to index');
-      router.replace('/');
+      console.log('[AuthScreen] Sign up successful, navigating to onboarding');
+      router.replace('/onboarding/birth-date');
     } catch (err: any) {
       console.error('[AuthScreen] Sign up failed:', err);
       const msg = err?.message || '';
