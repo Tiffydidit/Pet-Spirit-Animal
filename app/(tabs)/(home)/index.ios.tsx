@@ -1,0 +1,487 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Animated,
+  AppState,
+  AppStateStatus,
+  ScrollView,
+} from 'react-native';
+import { Stack } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { COLORS } from '@/constants/SpiritColors';
+import { StarField } from '@/components/StarField';
+import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { getDeviceId } from '@/utils/device';
+import { apiCall } from '@/utils/api';
+
+interface SpiritAnimalData {
+  name: string;
+  emoji: string;
+  hunger: number;
+  hydration: number;
+  happiness: number;
+  growth_stage: number;
+}
+
+function getGrowthLabel(stage: number): string {
+  if (stage <= 33) return 'Baby 🌱';
+  if (stage <= 66) return 'Young 🌿';
+  return 'Adult 🌳';
+}
+
+function getEmojiSize(stage: number): number {
+  return 80 + (stage / 100) * 80;
+}
+
+interface FloatingPlusProps {
+  visible: boolean;
+  color: string;
+}
+
+function FloatingPlus({ visible, color }: FloatingPlusProps) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      opacity.setValue(1);
+      translateY.setValue(0);
+      Animated.parallel([
+        Animated.timing(opacity, { toValue: 0, duration: 800, useNativeDriver: true }),
+        Animated.timing(translateY, { toValue: -50, duration: 800, useNativeDriver: true }),
+      ]).start();
+    }
+  }, [visible]);
+
+  return (
+    <Animated.Text
+      style={[
+        styles.floatingPlus,
+        { color, opacity, transform: [{ translateY }] },
+      ]}
+    >
+      +100
+    </Animated.Text>
+  );
+}
+
+interface StatBarProps {
+  icon: string;
+  label: string;
+  value: number;
+  color: string;
+  isLow: boolean;
+}
+
+function StatBar({ icon, label, value, color, isLow }: StatBarProps) {
+  const widthAnim = useRef(new Animated.Value(value)).current;
+  const glowAnim = useRef(new Animated.Value(0)).current;
+  const safeValue = Math.max(0, Math.min(100, value));
+  const displayValue = Math.round(safeValue);
+
+  useEffect(() => {
+    Animated.timing(widthAnim, {
+      toValue: safeValue,
+      duration: 600,
+      useNativeDriver: false,
+    }).start();
+  }, [safeValue]);
+
+  useEffect(() => {
+    if (isLow) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(glowAnim, { toValue: 1, duration: 700, useNativeDriver: true }),
+          Animated.timing(glowAnim, { toValue: 0, duration: 700, useNativeDriver: true }),
+        ])
+      ).start();
+    } else {
+      glowAnim.stopAnimation();
+      glowAnim.setValue(0);
+    }
+  }, [isLow]);
+
+  const barWidth = widthAnim.interpolate({
+    inputRange: [0, 100],
+    outputRange: ['0%', '100%'],
+  });
+
+  return (
+    <View style={styles.statRow}>
+      <Text style={styles.statIcon}>{icon}</Text>
+      <View style={styles.statInfo}>
+        <View style={styles.statLabelRow}>
+          <Text style={styles.statLabel}>{label}</Text>
+          <Animated.Text
+            style={[
+              styles.statValue,
+              { color, opacity: isLow ? glowAnim.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) : 1 },
+            ]}
+          >
+            {displayValue}%
+          </Animated.Text>
+        </View>
+        <View style={styles.statBarBg}>
+          <Animated.View
+            style={[
+              styles.statBarFill,
+              { width: barWidth, backgroundColor: color },
+            ]}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export default function HomeScreen() {
+  const insets = useSafeAreaInsets();
+  const [animal, setAnimal] = useState<SpiritAnimalData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [feedPlus, setFeedPlus] = useState(false);
+  const [waterPlus, setWaterPlus] = useState(false);
+  const [playPlus, setPlayPlus] = useState(false);
+  const [celebrating, setCelebrating] = useState(false);
+
+  const floatAnim = useRef(new Animated.Value(0)).current;
+  const bounceAnim = useRef(new Animated.Value(1)).current;
+  const celebrateAnim = useRef(new Animated.Value(1)).current;
+  const screenFade = useRef(new Animated.Value(0)).current;
+  const appStateRef = useRef(AppState.currentState);
+  const decayIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    loadAnimal();
+    startFloatAnimation();
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+    return () => {
+      subscription.remove();
+      if (decayIntervalRef.current) clearInterval(decayIntervalRef.current);
+    };
+  }, []);
+
+  function startFloatAnimation() {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, { toValue: -8, duration: 1000, useNativeDriver: true }),
+        Animated.timing(floatAnim, { toValue: 8, duration: 1000, useNativeDriver: true }),
+      ])
+    ).start();
+  }
+
+  function handleAppStateChange(nextState: AppStateStatus) {
+    if (appStateRef.current.match(/inactive|background/) && nextState === 'active') {
+      console.log('[Home] App came to foreground, running decay');
+      runDecay();
+      startDecayInterval();
+    } else if (nextState.match(/inactive|background/)) {
+      console.log('[Home] App went to background, stopping decay interval');
+      if (decayIntervalRef.current) clearInterval(decayIntervalRef.current);
+    }
+    appStateRef.current = nextState;
+  }
+
+  function startDecayInterval() {
+    if (decayIntervalRef.current) clearInterval(decayIntervalRef.current);
+    decayIntervalRef.current = setInterval(() => {
+      console.log('[Home] Running periodic decay');
+      runDecay();
+    }, 60000);
+  }
+
+  async function runDecay() {
+    try {
+      const deviceId = await getDeviceId();
+      const data = await apiCall('/api/spirit-animal/decay', {
+        method: 'POST',
+        body: JSON.stringify({ device_id: deviceId }),
+      });
+      if (data) updateAnimalData(data);
+    } catch (e) {
+      console.error('[Home] Decay failed:', e);
+    }
+  }
+
+  async function loadAnimal() {
+    console.log('[Home] Loading spirit animal');
+    try {
+      const deviceId = await getDeviceId();
+      const animalData = await apiCall(`/api/spirit-animal?device_id=${deviceId}`);
+      console.log('[Home] Spirit animal loaded:', animalData);
+      const parsed = animalData?.spirit_animal ?? animalData;
+      setAnimal(parsed);
+      runDecay();
+      startDecayInterval();
+    } catch (e) {
+      console.error('[Home] Failed to load spirit animal:', e);
+    } finally {
+      setLoading(false);
+      Animated.timing(screenFade, { toValue: 1, duration: 500, useNativeDriver: true }).start();
+    }
+  }
+
+  function updateAnimalData(data: SpiritAnimalData) {
+    setAnimal((prev) => {
+      if (!prev) return data;
+      const newStage = data.growth_stage ?? prev.growth_stage;
+      const oldStage = prev.growth_stage;
+      if ((oldStage <= 33 && newStage > 33) || (oldStage <= 66 && newStage > 66)) {
+        triggerCelebration();
+      }
+      return { ...prev, ...data };
+    });
+  }
+
+  function triggerCelebration() {
+    console.log('[Home] Growth milestone! Celebrating!');
+    setCelebrating(true);
+    celebrateAnim.setValue(1);
+    Animated.sequence([
+      Animated.spring(celebrateAnim, { toValue: 1.3, useNativeDriver: true, damping: 6 }),
+      Animated.spring(celebrateAnim, { toValue: 1, useNativeDriver: true, damping: 10 }),
+    ]).start(() => setCelebrating(false));
+  }
+
+  function tapAnimal() {
+    console.log('[Home] Animal tapped!');
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Animated.sequence([
+      Animated.spring(bounceAnim, { toValue: 1.3, useNativeDriver: true, damping: 6, stiffness: 200 }),
+      Animated.spring(bounceAnim, { toValue: 1, useNativeDriver: true, damping: 10 }),
+    ]).start();
+  }
+
+  async function handleFeed() {
+    console.log('[Home] Feed button pressed');
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setFeedPlus(false);
+    setTimeout(() => setFeedPlus(true), 10);
+    try {
+      const deviceId = await getDeviceId();
+      const data = await apiCall('/api/spirit-animal/feed', {
+        method: 'POST',
+        body: JSON.stringify({ device_id: deviceId }),
+      });
+      console.log('[Home] Feed response:', data);
+      if (data) updateAnimalData(data?.spirit_animal ?? data);
+    } catch (e) {
+      console.error('[Home] Feed failed:', e);
+    }
+  }
+
+  async function handleWater() {
+    console.log('[Home] Water button pressed');
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setWaterPlus(false);
+    setTimeout(() => setWaterPlus(true), 10);
+    try {
+      const deviceId = await getDeviceId();
+      const data = await apiCall('/api/spirit-animal/water', {
+        method: 'POST',
+        body: JSON.stringify({ device_id: deviceId }),
+      });
+      console.log('[Home] Water response:', data);
+      if (data) updateAnimalData(data?.spirit_animal ?? data);
+    } catch (e) {
+      console.error('[Home] Water failed:', e);
+    }
+  }
+
+  async function handlePlay() {
+    console.log('[Home] Play button pressed');
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setPlayPlus(false);
+    setTimeout(() => setPlayPlus(true), 10);
+    try {
+      const deviceId = await getDeviceId();
+      const data = await apiCall('/api/spirit-animal/play', {
+        method: 'POST',
+        body: JSON.stringify({ device_id: deviceId }),
+      });
+      console.log('[Home] Play response:', data);
+      if (data) updateAnimalData(data?.spirit_animal ?? data);
+    } catch (e) {
+      console.error('[Home] Play failed:', e);
+    }
+  }
+
+  if (loading) {
+    return (
+      <>
+        <Stack.Screen options={{ title: 'Spirit Pal', headerShown: false }} />
+        <View style={[styles.container, { paddingTop: insets.top }]}>
+          <StarField count={40} />
+          <View style={styles.loadingContainer}>
+            <Text style={styles.loadingEmoji}>🔮</Text>
+            <Text style={styles.loadingText}>Summoning your companion...</Text>
+          </View>
+        </View>
+      </>
+    );
+  }
+
+  if (!animal) {
+    return (
+      <>
+        <Stack.Screen options={{ title: 'Spirit Pal', headerShown: false }} />
+        <View style={[styles.container, { paddingTop: insets.top }]}>
+          <StarField count={40} />
+          <View style={styles.loadingContainer}>
+            <Text style={styles.loadingEmoji}>🌙</Text>
+            <Text style={styles.loadingText}>No spirit animal found</Text>
+          </View>
+        </View>
+      </>
+    );
+  }
+
+  const hunger = Number(animal.hunger ?? 0);
+  const hydration = Number(animal.hydration ?? 0);
+  const happiness = Number(animal.happiness ?? 0);
+  const growthStage = Number(animal.growth_stage ?? 0);
+  const isHungry = hunger < 30;
+  const isThirsty = hydration < 30;
+  const isSad = happiness < 30;
+  const isDistressed = isHungry || isThirsty || isSad;
+  const emojiSize = getEmojiSize(growthStage);
+  const growthLabel = getGrowthLabel(growthStage);
+  const growthPercent = Math.round(growthStage);
+
+  return (
+    <>
+      <Stack.Screen options={{ title: 'Spirit Pal', headerShown: false }} />
+      <Animated.View style={[styles.container, { opacity: screenFade }]}>
+        <StarField count={40} />
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 120 },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.header}>
+            <Text style={styles.animalName}>{animal.name}</Text>
+            <View style={styles.stageBadge}>
+              <Text style={styles.stageBadgeText}>{growthLabel}</Text>
+            </View>
+          </View>
+
+          <View style={styles.animalContainer}>
+            {isDistressed && (
+              <Animated.View
+                style={[
+                  styles.distressGlow,
+                  {
+                    opacity: floatAnim.interpolate({
+                      inputRange: [-8, 8],
+                      outputRange: [0.3, 0.7],
+                    }),
+                  },
+                ]}
+              />
+            )}
+            <View style={styles.plusContainer}>
+              <FloatingPlus visible={feedPlus} color={COLORS.orange} />
+              <FloatingPlus visible={waterPlus} color={COLORS.blue} />
+              <FloatingPlus visible={playPlus} color={COLORS.accentGold} />
+            </View>
+            <AnimatedPressable onPress={tapAnimal} style={styles.animalPressable}>
+              <Animated.Text
+                style={[
+                  styles.animalEmoji,
+                  {
+                    fontSize: emojiSize,
+                    transform: [
+                      { translateY: floatAnim },
+                      { scale: celebrating ? celebrateAnim : bounceAnim },
+                    ],
+                  },
+                ]}
+              >
+                {animal.emoji}
+              </Animated.Text>
+            </AnimatedPressable>
+          </View>
+
+          <View style={styles.statsCard}>
+            <StatBar icon="🍖" label="Hunger" value={hunger} color={COLORS.orange} isLow={isHungry} />
+            <View style={styles.statDivider} />
+            <StatBar icon="💧" label="Hydration" value={hydration} color={COLORS.blue} isLow={isThirsty} />
+            <View style={styles.statDivider} />
+            <StatBar icon="✨" label="Happiness" value={happiness} color={COLORS.accentGold} isLow={isSad} />
+          </View>
+
+          <View style={styles.growthCard}>
+            <View style={styles.growthHeader}>
+              <Text style={styles.growthLabel}>Growth</Text>
+              <Text style={styles.growthValue}>{growthPercent}%</Text>
+            </View>
+            <View style={styles.growthBarBg}>
+              <View style={[styles.growthBarFill, { width: `${growthPercent}%` }]} />
+            </View>
+            <Text style={styles.growthStageText}>{growthLabel}</Text>
+          </View>
+        </ScrollView>
+
+        <View style={[styles.actionBar, { paddingBottom: insets.bottom + 80 }]}>
+          <AnimatedPressable onPress={handleFeed} style={styles.actionButton}>
+            <Text style={styles.actionButtonEmoji}>🍖</Text>
+            <Text style={styles.actionButtonLabel}>Feed</Text>
+          </AnimatedPressable>
+          <AnimatedPressable onPress={handleWater} style={[styles.actionButton, styles.actionButtonWater]}>
+            <Text style={styles.actionButtonEmoji}>💧</Text>
+            <Text style={styles.actionButtonLabel}>Water</Text>
+          </AnimatedPressable>
+          <AnimatedPressable onPress={handlePlay} style={[styles.actionButton, styles.actionButtonPlay]}>
+            <Text style={styles.actionButtonEmoji}>✨</Text>
+            <Text style={styles.actionButtonLabel}>Play</Text>
+          </AnimatedPressable>
+        </View>
+      </Animated.View>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  content: { paddingHorizontal: 20 },
+  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  loadingEmoji: { fontSize: 48 },
+  loadingText: { fontSize: 16, fontFamily: 'Nunito_400Regular', color: COLORS.textSecondary },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  animalName: { fontSize: 28, fontFamily: 'Cinzel_700Bold', color: COLORS.text, letterSpacing: 0.5 },
+  stageBadge: { backgroundColor: COLORS.primaryMuted, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: COLORS.border },
+  stageBadgeText: { fontSize: 13, fontFamily: 'Nunito_600SemiBold', color: COLORS.primary },
+  animalContainer: { alignItems: 'center', justifyContent: 'center', height: 220, marginVertical: 8 },
+  distressGlow: { position: 'absolute', width: 180, height: 180, borderRadius: 90, backgroundColor: 'transparent', boxShadow: '0 0 40px 20px rgba(248, 113, 113, 0.3)' },
+  plusContainer: { position: 'absolute', top: 0, flexDirection: 'row', gap: 8, zIndex: 10 },
+  animalPressable: { alignItems: 'center', justifyContent: 'center', padding: 16 },
+  animalEmoji: { textAlign: 'center' },
+  floatingPlus: { fontSize: 18, fontWeight: '700' },
+  statsCard: { backgroundColor: COLORS.surface, borderRadius: 20, padding: 20, borderWidth: 1, borderColor: COLORS.border, marginBottom: 16, boxShadow: '0 4px 20px rgba(192, 132, 252, 0.08)' },
+  statRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  statIcon: { fontSize: 22, width: 28, textAlign: 'center' },
+  statInfo: { flex: 1 },
+  statLabelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  statLabel: { fontSize: 13, fontFamily: 'Nunito_600SemiBold', color: COLORS.textSecondary },
+  statValue: { fontSize: 13, fontFamily: 'Nunito_700Bold' },
+  statBarBg: { height: 8, backgroundColor: COLORS.surfaceSecondary, borderRadius: 4, overflow: 'hidden' },
+  statBarFill: { height: '100%', borderRadius: 4 },
+  statDivider: { height: 1, backgroundColor: COLORS.divider, marginVertical: 14 },
+  growthCard: { backgroundColor: COLORS.surface, borderRadius: 20, padding: 20, borderWidth: 1, borderColor: COLORS.border, boxShadow: '0 4px 20px rgba(192, 132, 252, 0.08)' },
+  growthHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  growthLabel: { fontSize: 14, fontFamily: 'Nunito_600SemiBold', color: COLORS.textSecondary },
+  growthValue: { fontSize: 14, fontFamily: 'Nunito_700Bold', color: COLORS.primary },
+  growthBarBg: { height: 10, backgroundColor: COLORS.surfaceSecondary, borderRadius: 5, overflow: 'hidden', marginBottom: 8 },
+  growthBarFill: { height: '100%', borderRadius: 5, backgroundColor: COLORS.primary },
+  growthStageText: { fontSize: 12, fontFamily: 'Nunito_400Regular', color: COLORS.textTertiary, textAlign: 'right' },
+  actionBar: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', paddingHorizontal: 20, paddingTop: 16, gap: 12, backgroundColor: COLORS.background, borderTopWidth: 1, borderTopColor: COLORS.divider },
+  actionButton: { flex: 1, backgroundColor: 'rgba(251, 146, 60, 0.15)', borderRadius: 16, paddingVertical: 14, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(251, 146, 60, 0.3)', gap: 4 },
+  actionButtonWater: { backgroundColor: 'rgba(96, 165, 250, 0.15)', borderColor: 'rgba(96, 165, 250, 0.3)' },
+  actionButtonPlay: { backgroundColor: 'rgba(252, 211, 77, 0.15)', borderColor: 'rgba(252, 211, 77, 0.3)' },
+  actionButtonEmoji: { fontSize: 24 },
+  actionButtonLabel: { fontSize: 12, fontFamily: 'Nunito_600SemiBold', color: COLORS.textSecondary },
+});
