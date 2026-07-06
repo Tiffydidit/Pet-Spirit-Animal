@@ -228,10 +228,9 @@ describe("API Integration Tests", () => {
     expect(data.spirit_animal).toBeDefined();
   });
 
-  test("Get spirit animal without device_id returns error", async () => {
+  test("Get spirit animal without device_id returns 400", async () => {
     const res = await api(`/api/spirit-animal`);
-    // May return 400 or 404 depending on implementation
-    expect([400, 404]).toContain(res.status);
+    await expectStatus(res, 400);
   });
 
   // ========== Spirit Animal Care Tests ==========
