@@ -326,4 +326,29 @@ describe("API Integration Tests", () => {
     });
     await expectStatus(res, 400);
   });
+
+  // ========== Spirit Animal Reset Tests ==========
+
+  test("Delete spirit animal (reset)", async () => {
+    const res = await api("/api/spirit-animal/reset", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: deviceId,
+      }),
+    });
+    await expectStatus(res, 200);
+    const data = await res.json();
+    expect(data.success).toBeDefined();
+    expect(typeof data.success).toBe("boolean");
+  });
+
+  test("Delete spirit animal without required device_id returns 400", async () => {
+    const res = await api("/api/spirit-animal/reset", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    await expectStatus(res, 400);
+  });
 });

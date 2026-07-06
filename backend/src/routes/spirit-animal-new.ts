@@ -1,65 +1,90 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { randomUUID } from 'crypto';
 import { eq } from 'drizzle-orm';
+import { z } from 'zod';
 import * as schema from '../db/schema/schema.js';
 import type { App } from '../index.js';
 
-async function callOpenRouterAI(prompt: string): Promise<any> {
-  try {
-    if (!process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_KEY.trim() === '') {
-      // Return mock data for testing
-      return {
-        animal_type: 'Wolf',
-        animal_emoji: '🐺',
-        symbolism: 'The wolf represents loyalty, intelligence, and strong intuition. In many cultures, wolves symbolize guidance and protection. They are known for their strong family bonds and community-oriented nature, embodying the spirit of teamwork and pack mentality.',
-        personal_connection: 'Your unique combination of personality traits aligns with the wolf\'s characteristics. Like the wolf, you possess both strength and sensitivity, balancing individual needs with community consciousness. You are intuitive and able to navigate complex social dynamics with grace.',
-        image_prompt: 'A cute baby wolf with soft fur, glowing ethereal colors, mystical aura, in a magical enchanted forest with soft green glow and sparkles around it',
-      };
-    }
+const spiritAnimalSchema = z.object({
+  animal_name: z.string(),
+  animal_emoji: z.string(),
+  symbolism: z.string(),
+  personal_connection: z.string(),
+  image_prompt: z.string(),
+});
 
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'google/gemini-2.0-flash-001',
-        messages: [{ role: 'user', content: prompt }],
-      }),
-    });
-
-    if (!response.ok) {
-      // Fallback to mock data
-      return {
-        animal_type: 'Wolf',
-        animal_emoji: '🐺',
-        symbolism: 'The wolf represents loyalty, intelligence, and strong intuition.',
-        personal_connection: 'Your unique combination of personality traits aligns with the wolf\'s characteristics.',
-        image_prompt: 'A cute baby wolf in a magical enchanted forest',
-      };
-    }
-
-    const data = await response.json() as { choices: Array<{ message: { content: string } }> };
-    let content = data.choices[0].message.content;
-
-    // Strip markdown code fences
-    content = content.replace(/^```json\s*/, '').replace(/```$/, '').trim();
-
-    return JSON.parse(content);
-  } catch (error) {
-    // Return mock data on error
-    return {
-      animal_type: 'Wolf',
-      animal_emoji: '🐺',
-      symbolism: 'The wolf represents loyalty, intelligence, and strong intuition.',
-      personal_connection: 'Your unique combination of personality traits aligns with the wolf\'s characteristics.',
-      image_prompt: 'A cute baby wolf in a magical enchanted forest',
-    };
-  }
-}
+type SpiritAnimal = z.infer<typeof spiritAnimalSchema>;
 
 export function registerSpiritAnimalRoutes(app: App, fastify: FastifyInstance) {
+  fastify.get('/api/spirit-animal', {
+    schema: {
+      description: 'Get user\'s spirit animal',
+      tags: ['spirit-animal'],
+      querystring: {
+        type: 'object',
+        required: ['device_id'],
+        properties: {
+          device_id: { type: 'string' },
+        },
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            spirit_animal: { type: 'object', nullable: true },
+          },
+        },
+      },
+    },
+  }, async (request: FastifyRequest<{ Querystring: { device_id: string } }>, reply: FastifyReply) => {
+    const { device_id } = request.query;
+    app.logger.info({ device_id }, 'Fetching spirit animal');
+
+    try {
+      const users = await app.db.select().from(schema.users)
+        .where(eq(schema.users.device_id, device_id))
+        .limit(1);
+
+      if (users.length === 0) {
+        app.logger.info({ device_id }, 'User not found');
+        return { spirit_animal: null };
+      }
+
+      const user = users[0];
+
+      const animals = await app.db.select().from(schema.spirit_animals)
+        .where(eq(schema.spirit_animals.user_id, user.id))
+        .limit(1);
+
+      if (animals.length === 0) {
+        app.logger.info({ user_id: user.id }, 'No spirit animal found');
+        return { spirit_animal: null };
+      }
+
+      const animal = animals[0];
+
+      // Check if animal_name is empty or null — if so, delete the row
+      if (!animal.animal_name || animal.animal_name.trim() === '') {
+        app.logger.info({ animal_id: animal.id }, 'Spirit animal has empty name, deleting');
+        await app.db.delete(schema.spirit_animals)
+          .where(eq(schema.spirit_animals.id, animal.id))
+          .execute();
+        return { spirit_animal: null };
+      }
+
+      app.logger.info({ animal_id: animal.id, animal_name: animal.animal_name }, 'Spirit animal fetched');
+      return {
+        spirit_animal: {
+          ...animal,
+          animal_type: animal.animal_name,
+        },
+      };
+    } catch (error) {
+      app.logger.error({ err: error, device_id }, 'Failed to fetch spirit animal');
+      throw error;
+    }
+  });
+
   fastify.post('/api/spirit-animal/assign', {
     schema: {
       description: 'Assign a spirit animal based on birth chart and MBTI',
@@ -85,7 +110,6 @@ export function registerSpiritAnimalRoutes(app: App, fastify: FastifyInstance) {
     app.logger.info({ device_id }, 'Assigning spirit animal');
 
     try {
-      // Get user
       const users = await app.db.select().from(schema.users)
         .where(eq(schema.users.device_id, device_id))
         .limit(1);
@@ -100,95 +124,109 @@ export function registerSpiritAnimalRoutes(app: App, fastify: FastifyInstance) {
         return reply.status(400).send({ error: 'User must complete MBTI and birth info first' });
       }
 
-      // Call AI to assign spirit animal
-      const prompt = `You are a mystical spirit animal oracle. Based on astrological birth chart data and MBTI personality type, assign the perfect spirit animal.
+      app.logger.info({ user_id: user.id, mbti_type: user.mbti_type }, 'Calling AI to assign spirit animal');
 
-User's astrological profile:
-- Sun sign: ${user.sun_sign}
-- Moon sign: ${user.moon_sign}
-- Rising sign: ${user.rising_sign}
-- Venus sign: ${user.venus_sign}
-- MBTI type: ${user.mbti_type}
+      const prompt = `Based on this person's profile: MBTI type: ${user.mbti_type}, Sun sign: ${user.sun_sign}, Moon sign: ${user.moon_sign || 'unknown'}, Rising sign: ${user.rising_sign || 'unknown'}, Venus sign: ${user.venus_sign || 'unknown'} — assign them a spirit animal. Return a JSON object with: animal_name (the animal's name), animal_emoji (a single emoji for the animal), symbolism (2-3 sentences about what this animal symbolizes spiritually), personal_connection (2-3 sentences about why this specific animal matches this person's unique astrological and personality profile), image_prompt (a detailed image generation prompt for a magical, ethereal illustration of this spirit animal in a cosmic/mystical style).`;
 
-Choose ONE animal from this list: Wolf, Fox, Owl, Eagle, Deer, Bear, Dolphin, Butterfly, Snow Leopard, Hummingbird, Raven, Sea Turtle, Phoenix, Dragon, Unicorn, Panther, Otter, Hawk, Elephant, Peacock.
+      let animalData: SpiritAnimal;
 
-Return ONLY valid JSON with no markdown, no code blocks, just raw JSON:
-{
-  "animal_type": "The animal name",
-  "animal_emoji": "Single emoji for the animal",
-  "symbolism": "2-3 paragraphs about the animal's spiritual meaning, mythology, and symbolism across cultures",
-  "personal_connection": "Explain how this spirit animal reflects the user's Sun sign in ${user.sun_sign}, Moon sign in ${user.moon_sign}, Rising sign in ${user.rising_sign}, Venus sign in ${user.venus_sign}, and MBTI type ${user.mbti_type}. Be specific about how each of these five factors connects to the spirit animal's traits and symbolism.",
-  "image_prompt": "A detailed Stable Diffusion style prompt for a cute baby version of this spirit animal in a mystical/ethereal style with soft glowing colors and magical forest background"
-}`;
-
-      const animalData = await callOpenRouterAI(prompt);
-
-      // Check if spirit animal already exists
-      const existingAnimals = await app.db.select().from(schema.spirit_animals)
-        .where(eq(schema.spirit_animals.user_id, user.id))
-        .limit(1);
-
-      let spirit_animal;
-
-      if (existingAnimals.length > 0) {
-        // Update existing
-        const existing = existingAnimals[0];
-        await app.db.update(schema.spirit_animals)
-          .set({
-            animal_name: animalData.animal_type,
-            animal_emoji: animalData.animal_emoji,
-            symbolism: animalData.symbolism,
-            personal_connection: animalData.personal_connection,
-            image_prompt: animalData.image_prompt,
-            mbti_type: user.mbti_type,
-            sun_sign: user.sun_sign,
-            moon_sign: user.moon_sign,
-            rising_sign: user.rising_sign,
-            venus_sign: user.venus_sign,
-          })
-          .where(eq(schema.spirit_animals.id, existing.id))
-          .returning();
-
-        const updated = await app.db.select().from(schema.spirit_animals)
-          .where(eq(schema.spirit_animals.id, existing.id))
-          .limit(1);
-        spirit_animal = updated[0];
+      if (!process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_KEY.trim() === '') {
+        // Mock data for testing
+        animalData = {
+          animal_name: 'Wolf',
+          animal_emoji: '🐺',
+          symbolism: 'The wolf represents loyalty, intelligence, and strong intuition. In many cultures, wolves symbolize guidance and protection.',
+          personal_connection: 'Your unique combination of personality traits aligns with the wolf\'s characteristics. Like the wolf, you possess both strength and sensitivity.',
+          image_prompt: 'A magical ethereal wolf with cosmic energy, glowing fur in blues and purples, surrounded by stars and mystical light',
+        };
       } else {
-        // Create new
-        const id = randomUUID();
-        const now = new Date().toISOString();
-        await app.db.insert(schema.spirit_animals).values({
-          id,
-          user_id: user.id,
-          animal_name: animalData.animal_type,
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: 'google/gemini-2.5-flash',
+            messages: [{ role: 'user', content: prompt }],
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error(`OpenRouter API error: ${response.status}`);
+        }
+
+        const data = await response.json() as { choices: Array<{ message: { content: string } }> };
+        let content = data.choices[0].message.content;
+
+        // Strip markdown code fences
+        content = content.replace(/^```json\s*/, '').replace(/```$/, '').trim();
+
+        const parsed = JSON.parse(content);
+        animalData = spiritAnimalSchema.parse(parsed);
+      }
+
+      app.logger.info({
+        user_id: user.id,
+        animal_name: animalData.animal_name,
+        animal_emoji: animalData.animal_emoji,
+      }, 'AI response received');
+
+      // Upsert spirit animal
+      const spiritAnimalId = randomUUID();
+      const now = new Date().toISOString();
+
+      await app.db.insert(schema.spirit_animals).values({
+        id: spiritAnimalId,
+        user_id: user.id,
+        animal_name: animalData.animal_name,
+        animal_emoji: animalData.animal_emoji,
+        symbolism: animalData.symbolism,
+        personal_connection: animalData.personal_connection,
+        image_prompt: animalData.image_prompt,
+        mbti_type: user.mbti_type,
+        sun_sign: user.sun_sign,
+        moon_sign: user.moon_sign || null,
+        rising_sign: user.rising_sign || null,
+        venus_sign: user.venus_sign || null,
+        growth_stage: '1',
+        hunger: '100',
+        hydration: '100',
+        happiness: '100',
+        last_decay_at: now,
+      }).onConflictDoUpdate({
+        target: schema.spirit_animals.user_id,
+        set: {
+          animal_name: animalData.animal_name,
           animal_emoji: animalData.animal_emoji,
           symbolism: animalData.symbolism,
           personal_connection: animalData.personal_connection,
           image_prompt: animalData.image_prompt,
           mbti_type: user.mbti_type,
           sun_sign: user.sun_sign,
-          moon_sign: user.moon_sign,
-          rising_sign: user.rising_sign,
-          venus_sign: user.venus_sign,
-          growth_stage: '0.0',
-          hunger: '100.0',
-          hydration: '100.0',
-          happiness: '100.0',
-          last_decay_at: now,
-        }).returning();
+          moon_sign: user.moon_sign || null,
+          rising_sign: user.rising_sign || null,
+          venus_sign: user.venus_sign || null,
+        },
+      }).execute();
 
-        const created = await app.db.select().from(schema.spirit_animals)
-          .where(eq(schema.spirit_animals.id, id))
-          .limit(1);
-        spirit_animal = created[0];
+      // Re-fetch the spirit animal to return full data
+      const animals = await app.db.select().from(schema.spirit_animals)
+        .where(eq(schema.spirit_animals.user_id, user.id))
+        .limit(1);
+
+      if (animals.length === 0) {
+        return reply.status(500).send({ error: 'Failed to retrieve spirit animal after creation' });
       }
 
-      app.logger.info({ userId: user.id, animal: spirit_animal.animal_name }, 'Spirit animal assigned');
+      const spiritAnimal = animals[0];
+
+      app.logger.info({ animal_id: spiritAnimal.id, animal_name: spiritAnimal.animal_name }, 'Spirit animal assigned');
 
       return {
         spirit_animal: {
-          ...spirit_animal,
-          animal_type: spirit_animal.animal_name,
+          ...spiritAnimal,
+          animal_type: spiritAnimal.animal_name,
         },
       };
     } catch (error) {
@@ -197,11 +235,11 @@ Return ONLY valid JSON with no markdown, no code blocks, just raw JSON:
     }
   });
 
-  fastify.get('/api/spirit-animal', {
+  fastify.delete('/api/spirit-animal/reset', {
     schema: {
-      description: 'Get user\'s spirit animal',
+      description: 'Delete user\'s spirit animal',
       tags: ['spirit-animal'],
-      querystring: {
+      body: {
         type: 'object',
         required: ['device_id'],
         properties: {
@@ -212,14 +250,14 @@ Return ONLY valid JSON with no markdown, no code blocks, just raw JSON:
         200: {
           type: 'object',
           properties: {
-            spirit_animal: { type: 'object' },
+            success: { type: 'boolean' },
           },
         },
       },
     },
-  }, async (request: FastifyRequest<{ Querystring: { device_id: string } }>, reply: FastifyReply) => {
-    const { device_id } = request.query;
-    app.logger.info({ device_id }, 'Fetching spirit animal');
+  }, async (request: FastifyRequest<{ Body: { device_id: string } }>, reply: FastifyReply) => {
+    const { device_id } = request.body;
+    app.logger.info({ device_id }, 'Resetting spirit animal');
 
     try {
       const users = await app.db.select().from(schema.users)
@@ -230,23 +268,17 @@ Return ONLY valid JSON with no markdown, no code blocks, just raw JSON:
         return reply.status(404).send({ error: 'User not found' });
       }
 
-      const animals = await app.db.select().from(schema.spirit_animals)
-        .where(eq(schema.spirit_animals.user_id, users[0].id))
-        .limit(1);
+      const user = users[0];
 
-      if (animals.length === 0) {
-        return reply.status(404).send({ error: 'Spirit animal not found' });
-      }
+      await app.db.delete(schema.spirit_animals)
+        .where(eq(schema.spirit_animals.user_id, user.id))
+        .execute();
 
-      const animal = animals[0];
-      return {
-        spirit_animal: {
-          ...animal,
-          animal_type: animal.animal_name,
-        },
-      };
+      app.logger.info({ user_id: user.id }, 'Spirit animal deleted');
+
+      return { success: true };
     } catch (error) {
-      app.logger.error({ err: error, device_id }, 'Failed to fetch spirit animal');
+      app.logger.error({ err: error, device_id }, 'Failed to reset spirit animal');
       throw error;
     }
   });
@@ -302,7 +334,7 @@ Return ONLY valid JSON with no markdown, no code blocks, just raw JSON:
           last_fed_at: now,
         })
         .where(eq(schema.spirit_animals.id, animal.id))
-        .returning();
+        .execute();
 
       const updated = await app.db.select().from(schema.spirit_animals)
         .where(eq(schema.spirit_animals.id, animal.id))
@@ -372,7 +404,7 @@ Return ONLY valid JSON with no markdown, no code blocks, just raw JSON:
           last_hydrated_at: now,
         })
         .where(eq(schema.spirit_animals.id, animal.id))
-        .returning();
+        .execute();
 
       const updated = await app.db.select().from(schema.spirit_animals)
         .where(eq(schema.spirit_animals.id, animal.id))
@@ -447,7 +479,7 @@ Return ONLY valid JSON with no markdown, no code blocks, just raw JSON:
           last_played_at: now,
         })
         .where(eq(schema.spirit_animals.id, animal.id))
-        .returning();
+        .execute();
 
       const updated = await app.db.select().from(schema.spirit_animals)
         .where(eq(schema.spirit_animals.id, animal.id))
@@ -535,7 +567,7 @@ Return ONLY valid JSON with no markdown, no code blocks, just raw JSON:
           last_decay_at: now.toISOString(),
         })
         .where(eq(schema.spirit_animals.id, animal.id))
-        .returning();
+        .execute();
 
       const updated = await app.db.select().from(schema.spirit_animals)
         .where(eq(schema.spirit_animals.id, animal.id))
