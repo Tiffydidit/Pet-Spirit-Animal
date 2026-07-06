@@ -350,4 +350,34 @@ describe("API Integration Tests", () => {
     });
     await expectStatus(res, 400);
   });
+
+  // ========== Auth Utils Tests ==========
+
+  test("Look up email by username", async () => {
+    const res = await api("/api/auth-utils/email-by-username?username=testuser");
+    // This endpoint may return 200 (found) or 404 (not found) depending on whether user exists
+    // We test that the response is one of these valid codes
+    await expectStatus(res, 200, 404);
+    const data = await res.json();
+    if (res.status === 200) {
+      expect(data.email).toBeDefined();
+      expect(typeof data.email).toBe("string");
+    } else if (res.status === 404) {
+      expect(data.error).toBeDefined();
+    }
+  });
+
+  test("Look up email by username - missing username param returns 400", async () => {
+    const res = await api("/api/auth-utils/email-by-username");
+    await expectStatus(res, 400);
+    const data = await res.json();
+    expect(data.error).toBeDefined();
+  });
+
+  test("Look up email by nonexistent username returns 404", async () => {
+    const res = await api("/api/auth-utils/email-by-username?username=nonexistentuser123456789");
+    await expectStatus(res, 404);
+    const data = await res.json();
+    expect(data.error).toBeDefined();
+  });
 });

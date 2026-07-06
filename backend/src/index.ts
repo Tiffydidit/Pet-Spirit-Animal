@@ -6,6 +6,7 @@ import { registerUsersInitRoutes } from './routes/users-init.js';
 import { registerBirthInfoRoutes } from './routes/birth-info.js';
 import { registerMBTIRoutes } from './routes/mbti.js';
 import { registerSpiritAnimalRoutes } from './routes/spirit-animal-new.js';
+import { registerAuthUtilsRoutes } from './routes/auth-utils.js';
 
 // Combine app and auth schemas
 const schema = { ...appSchema, ...authSchema };
@@ -28,6 +29,7 @@ registerUsersInitRoutes(app, app.fastify);
 registerBirthInfoRoutes(app, app.fastify);
 registerMBTIRoutes(app, app.fastify);
 registerSpiritAnimalRoutes(app, app.fastify);
+registerAuthUtilsRoutes(app, app.fastify);
 
 await app.run();
 app.logger.info('Application running');
