@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,10 +6,11 @@ import {
   StyleSheet,
   ScrollView,
   Animated,
-  Platform,
+  Pressable,
+  FlatList,
+  Modal,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '@/constants/SpiritColors';
 import { StarField } from '@/components/StarField';
@@ -17,35 +18,405 @@ import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { getDeviceId } from '@/utils/device';
 import { apiCall } from '@/utils/api';
 
-const ZODIAC_SIGNS: { name: string; emoji: string; start: [number, number]; end: [number, number] }[] = [
-  { name: 'Aries', emoji: '♈', start: [3, 21], end: [4, 19] },
-  { name: 'Taurus', emoji: '♉', start: [4, 20], end: [5, 20] },
-  { name: 'Gemini', emoji: '♊', start: [5, 21], end: [6, 20] },
-  { name: 'Cancer', emoji: '♋', start: [6, 21], end: [7, 22] },
-  { name: 'Leo', emoji: '♌', start: [7, 23], end: [8, 22] },
-  { name: 'Virgo', emoji: '♍', start: [8, 23], end: [9, 22] },
-  { name: 'Libra', emoji: '♎', start: [9, 23], end: [10, 22] },
-  { name: 'Scorpio', emoji: '♏', start: [10, 23], end: [11, 21] },
-  { name: 'Sagittarius', emoji: '♐', start: [11, 22], end: [12, 21] },
-  { name: 'Capricorn', emoji: '♑', start: [12, 22], end: [1, 19] },
-  { name: 'Aquarius', emoji: '♒', start: [1, 20], end: [2, 18] },
-  { name: 'Pisces', emoji: '♓', start: [2, 19], end: [3, 20] },
+const DAY_HEADERS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-function getSunSign(date: Date): { name: string; emoji: string } | null {
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-  for (const sign of ZODIAC_SIGNS) {
-    const [sm, sd] = sign.start;
-    const [em, ed] = sign.end;
-    if (sm <= em) {
-      if ((month === sm && day >= sd) || (month === em && day <= ed)) return sign;
-    } else {
-      if ((month === sm && day >= sd) || (month === em && day <= ed) || month > sm || month < em) return sign;
-    }
-  }
-  return null;
+const TODAY = new Date();
+TODAY.setHours(0, 0, 0, 0);
+
+const MIN_YEAR = 1900;
+const MAX_YEAR = TODAY.getFullYear();
+
+function buildYearList(): number[] {
+  const years: number[] = [];
+  for (let y = MAX_YEAR; y >= MIN_YEAR; y--) years.push(y);
+  return years;
 }
+
+const YEAR_LIST = buildYearList();
+
+function getDaysInMonth(year: number, month: number): number {
+  return new Date(year, month + 1, 0).getDate();
+}
+
+function getFirstDayOfWeek(year: number, month: number): number {
+  return new Date(year, month, 1).getDay();
+}
+
+interface CalendarCell {
+  day: number;
+  inMonth: boolean;
+  date: Date | null;
+  disabled: boolean;
+}
+
+function buildCalendarGrid(year: number, month: number): CalendarCell[][] {
+  const daysInMonth = getDaysInMonth(year, month);
+  const firstDow = getFirstDayOfWeek(year, month);
+  const prevMonthDays = getDaysInMonth(year, month - 1 < 0 ? 11 : month - 1);
+
+  const cells: CalendarCell[] = [];
+
+  // Leading days from previous month
+  for (let i = firstDow - 1; i >= 0; i--) {
+    cells.push({ day: prevMonthDays - i, inMonth: false, date: null, disabled: true });
+  }
+
+  // Current month days
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = new Date(year, month, d);
+    date.setHours(0, 0, 0, 0);
+    cells.push({ day: d, inMonth: true, date, disabled: date > TODAY });
+  }
+
+  // Trailing days to fill 6 rows (42 cells)
+  const remaining = 42 - cells.length;
+  for (let d = 1; d <= remaining; d++) {
+    cells.push({ day: d, inMonth: false, date: null, disabled: true });
+  }
+
+  // Split into rows of 7
+  const rows: CalendarCell[][] = [];
+  for (let r = 0; r < 6; r++) {
+    rows.push(cells.slice(r * 7, r * 7 + 7));
+  }
+  return rows;
+}
+
+function isSameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+}
+
+interface InlineCalendarProps {
+  selectedDate: Date;
+  onSelectDate: (date: Date) => void;
+}
+
+function InlineCalendar({ selectedDate, onSelectDate }: InlineCalendarProps) {
+  const [viewYear, setViewYear] = useState(selectedDate.getFullYear());
+  const [viewMonth, setViewMonth] = useState(selectedDate.getMonth());
+  const [showYearPicker, setShowYearPicker] = useState(false);
+
+  const rows = buildCalendarGrid(viewYear, viewMonth);
+
+  const goToPrevMonth = useCallback(() => {
+    console.log('[Calendar] Navigate to previous month');
+    if (viewMonth === 0) {
+      setViewMonth(11);
+      setViewYear(y => y - 1);
+    } else {
+      setViewMonth(m => m - 1);
+    }
+  }, [viewMonth]);
+
+  const goToNextMonth = useCallback(() => {
+    const nextIsAfterToday =
+      viewYear > TODAY.getFullYear() ||
+      (viewYear === TODAY.getFullYear() && viewMonth >= TODAY.getMonth());
+    if (nextIsAfterToday) return;
+    console.log('[Calendar] Navigate to next month');
+    if (viewMonth === 11) {
+      setViewMonth(0);
+      setViewYear(y => y + 1);
+    } else {
+      setViewMonth(m => m + 1);
+    }
+  }, [viewMonth, viewYear]);
+
+  const nextDisabled =
+    viewYear > TODAY.getFullYear() ||
+    (viewYear === TODAY.getFullYear() && viewMonth >= TODAY.getMonth());
+
+  const headerLabel = `${MONTH_NAMES[viewMonth]} ${viewYear}`;
+
+  return (
+    <View style={calStyles.container}>
+      {/* Header row */}
+      <View style={calStyles.header}>
+        <AnimatedPressable onPress={goToPrevMonth} style={calStyles.arrowBtn}>
+          <Text style={calStyles.arrowText}>‹</Text>
+        </AnimatedPressable>
+
+        <AnimatedPressable
+          onPress={() => {
+            console.log('[Calendar] Open year picker');
+            setShowYearPicker(true);
+          }}
+          style={calStyles.monthYearBtn}
+        >
+          <Text style={calStyles.monthYearText}>{headerLabel}</Text>
+          <Text style={calStyles.monthYearCaret}> ▾</Text>
+        </AnimatedPressable>
+
+        <AnimatedPressable
+          onPress={goToNextMonth}
+          style={[calStyles.arrowBtn, nextDisabled && calStyles.arrowDisabled]}
+        >
+          <Text style={[calStyles.arrowText, nextDisabled && calStyles.arrowTextDisabled]}>›</Text>
+        </AnimatedPressable>
+      </View>
+
+      {/* Day-of-week headers */}
+      <View style={calStyles.dowRow}>
+        {DAY_HEADERS.map(h => (
+          <View key={h} style={calStyles.dowCell}>
+            <Text style={calStyles.dowText}>{h}</Text>
+          </View>
+        ))}
+      </View>
+
+      {/* Day grid */}
+      {rows.map((row, ri) => (
+        <View key={ri} style={calStyles.weekRow}>
+          {row.map((cell, ci) => {
+            const isSelected = cell.date !== null && isSameDay(cell.date, selectedDate);
+            const isToday = cell.date !== null && isSameDay(cell.date, TODAY);
+
+            return (
+              <Pressable
+                key={ci}
+                style={calStyles.dayCell}
+                disabled={cell.disabled || !cell.inMonth}
+                onPress={() => {
+                  if (cell.date) {
+                    console.log('[Calendar] Day selected:', cell.date.toISOString().split('T')[0]);
+                    onSelectDate(cell.date);
+                  }
+                }}
+              >
+                <View style={[
+                  calStyles.dayInner,
+                  isSelected && calStyles.daySelected,
+                  isToday && !isSelected && calStyles.dayToday,
+                ]}>
+                  <Text style={[
+                    calStyles.dayText,
+                    !cell.inMonth && calStyles.dayTextDimmed,
+                    isSelected && calStyles.dayTextSelected,
+                    isToday && !isSelected && calStyles.dayTextToday,
+                    cell.disabled && cell.inMonth && calStyles.dayTextDisabled,
+                  ]}>
+                    {cell.day}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+
+      {/* Year picker modal */}
+      <Modal
+        visible={showYearPicker}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowYearPicker(false)}
+      >
+        <Pressable
+          style={calStyles.modalOverlay}
+          onPress={() => setShowYearPicker(false)}
+        >
+          <View style={calStyles.yearPickerContainer}>
+            <Text style={calStyles.yearPickerTitle}>Select Year</Text>
+            <FlatList
+              data={YEAR_LIST}
+              keyExtractor={item => String(item)}
+              showsVerticalScrollIndicator={false}
+              style={calStyles.yearList}
+              getItemLayout={(_, index) => ({ length: 44, offset: 44 * index, index })}
+              initialScrollIndex={Math.max(0, YEAR_LIST.indexOf(viewYear))}
+              renderItem={({ item }) => {
+                const isActive = item === viewYear;
+                return (
+                  <Pressable
+                    style={[calStyles.yearItem, isActive && calStyles.yearItemActive]}
+                    onPress={() => {
+                      console.log('[Calendar] Year selected:', item);
+                      setViewYear(item);
+                      // Clamp month if jumping to current year past current month
+                      if (item === TODAY.getFullYear() && viewMonth > TODAY.getMonth()) {
+                        setViewMonth(TODAY.getMonth());
+                      }
+                      setShowYearPicker(false);
+                    }}
+                  >
+                    <Text style={[calStyles.yearItemText, isActive && calStyles.yearItemTextActive]}>
+                      {item}
+                    </Text>
+                  </Pressable>
+                );
+              }}
+            />
+          </View>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
+const calStyles = StyleSheet.create({
+  container: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+    marginBottom: 16,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  arrowBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    backgroundColor: COLORS.surfaceSecondary,
+  },
+  arrowDisabled: {
+    opacity: 0.3,
+  },
+  arrowText: {
+    fontSize: 22,
+    color: COLORS.text,
+    lineHeight: 26,
+  },
+  arrowTextDisabled: {
+    color: COLORS.textTertiary,
+  },
+  monthYearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.surfaceSecondary,
+  },
+  monthYearText: {
+    fontSize: 15,
+    fontFamily: 'Cinzel_700Bold',
+    color: COLORS.text,
+    letterSpacing: 0.3,
+  },
+  monthYearCaret: {
+    fontSize: 11,
+    color: COLORS.primary,
+  },
+  dowRow: {
+    flexDirection: 'row',
+    marginBottom: 4,
+  },
+  dowCell: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  dowText: {
+    fontSize: 11,
+    fontFamily: 'Nunito_600SemiBold',
+    color: COLORS.textTertiary,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  weekRow: {
+    flexDirection: 'row',
+  },
+  dayCell: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 2,
+  },
+  dayInner: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  daySelected: {
+    backgroundColor: COLORS.primary,
+  },
+  dayToday: {
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+  },
+  dayText: {
+    fontSize: 14,
+    fontFamily: 'Nunito_400Regular',
+    color: COLORS.text,
+  },
+  dayTextDimmed: {
+    color: COLORS.textTertiary,
+    opacity: 0.4,
+  },
+  dayTextSelected: {
+    color: '#0D0B1E',
+    fontFamily: 'Nunito_700Bold',
+  },
+  dayTextToday: {
+    color: COLORS.primary,
+    fontFamily: 'Nunito_700Bold',
+  },
+  dayTextDisabled: {
+    color: COLORS.textTertiary,
+    opacity: 0.35,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(13, 11, 30, 0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  yearPickerContainer: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    width: 220,
+    maxHeight: 360,
+    overflow: 'hidden',
+  },
+  yearPickerTitle: {
+    fontSize: 13,
+    fontFamily: 'Nunito_600SemiBold',
+    color: COLORS.textTertiary,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    textAlign: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  yearList: {
+    maxHeight: 308,
+  },
+  yearItem: {
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  yearItemActive: {
+    backgroundColor: COLORS.primaryMuted,
+  },
+  yearItemText: {
+    fontSize: 16,
+    fontFamily: 'Nunito_400Regular',
+    color: COLORS.textSecondary,
+  },
+  yearItemTextActive: {
+    color: COLORS.primary,
+    fontFamily: 'Nunito_700Bold',
+  },
+});
 
 export default function BirthDateScreen() {
   const router = useRouter();
@@ -54,24 +425,13 @@ export default function BirthDateScreen() {
   const [birthTime, setBirthTime] = useState('');
   const [birthLocation, setBirthLocation] = useState('');
   const [loading, setLoading] = useState(false);
-  const [sunSign, setSunSign] = useState<{ name: string; emoji: string } | null>(null);
   const [error, setError] = useState('');
 
   const fadeIn = useRef(new Animated.Value(0)).current;
-  const signReveal = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.timing(fadeIn, { toValue: 1, duration: 600, useNativeDriver: true }).start();
   }, []);
-
-  useEffect(() => {
-    const sign = getSunSign(date);
-    setSunSign(sign);
-    if (sign) {
-      signReveal.setValue(0);
-      Animated.spring(signReveal, { toValue: 1, useNativeDriver: true, damping: 12 }).start();
-    }
-  }, [date]);
 
   async function handleContinue() {
     console.log('[BirthDate] Continue pressed, date:', date.toISOString(), 'time:', birthTime, 'location:', birthLocation);
@@ -100,8 +460,6 @@ export default function BirthDateScreen() {
     }
   }
 
-  const sunSignScale = signReveal.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] });
-
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StarField count={35} />
@@ -121,41 +479,17 @@ export default function BirthDateScreen() {
           <Text style={styles.title}>When were{'\n'}you born?</Text>
           <Text style={styles.subtitle}>Your birth date reveals your cosmic blueprint</Text>
 
-          {/* Date Picker */}
+          {/* Calendar */}
           <View style={styles.pickerCard}>
             <Text style={styles.fieldLabel}>Birth Date</Text>
-            <DateTimePicker
-              value={date}
-              mode="date"
-              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-              onChange={(_, selectedDate) => {
-                if (selectedDate) {
-                  console.log('[BirthDate] Date changed to:', selectedDate.toISOString());
-                  setDate(selectedDate);
-                }
+            <InlineCalendar
+              selectedDate={date}
+              onSelectDate={(d) => {
+                console.log('[BirthDate] Date changed to:', d.toISOString());
+                setDate(d);
               }}
-              maximumDate={new Date()}
-              minimumDate={new Date(1900, 0, 1)}
-              themeVariant="dark"
-              style={styles.datePicker}
             />
           </View>
-
-          {/* Sun Sign Preview */}
-          {sunSign && (
-            <Animated.View
-              style={[
-                styles.sunSignCard,
-                { opacity: signReveal, transform: [{ scale: sunSignScale }] },
-              ]}
-            >
-              <Text style={styles.sunSignEmoji}>{sunSign.emoji}</Text>
-              <View>
-                <Text style={styles.sunSignLabel}>Your Sun Sign</Text>
-                <Text style={styles.sunSignName}>{sunSign.name}</Text>
-              </View>
-            </Animated.View>
-          )}
 
           {/* Optional Fields */}
           <Text style={styles.optionalHeader}>Optional Details</Text>
@@ -253,13 +587,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   pickerCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 16,
-    boxShadow: '0 4px 20px rgba(192, 132, 252, 0.08)',
+    marginBottom: 24,
   },
   fieldLabel: {
     fontSize: 12,
@@ -268,36 +596,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     marginBottom: 8,
-  },
-  datePicker: {
-    height: 160,
-  },
-  sunSignCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    backgroundColor: COLORS.primaryMuted,
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 24,
-  },
-  sunSignEmoji: {
-    fontSize: 36,
-  },
-  sunSignLabel: {
-    fontSize: 12,
-    fontFamily: 'Nunito_400Regular',
-    color: COLORS.textTertiary,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  sunSignName: {
-    fontSize: 22,
-    fontFamily: 'Cinzel_700Bold',
-    color: COLORS.primary,
-    marginTop: 2,
   },
   optionalHeader: {
     fontSize: 17,
