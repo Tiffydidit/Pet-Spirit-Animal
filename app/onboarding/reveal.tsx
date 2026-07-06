@@ -77,7 +77,13 @@ export default function RevealScreen() {
       const deviceId = await getDeviceId();
       const data = await apiCall(`/api/spirit-animal?device_id=${deviceId}`);
       console.log('[Reveal] Spirit animal data:', data);
-      const animalData: SpiritAnimal = data?.spirit_animal ?? data;
+      const parsed = data?.spirit_animal ?? data;
+      // Treat empty object (no animal_name) as missing — fall through to placeholder
+      if (!parsed?.animal_name) {
+        console.warn('[Reveal] Spirit animal data is empty or missing animal_name, using placeholder');
+        throw new Error('Empty spirit animal data');
+      }
+      const animalData: SpiritAnimal = parsed;
       setAnimal(animalData);
       await scheduleNotifications(animalData.animal_name);
       startRevealAnimation();

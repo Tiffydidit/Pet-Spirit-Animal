@@ -220,7 +220,10 @@ export default function HomeScreen() {
       ]);
       console.log('[Home] Spirit animal loaded:', animalData);
       const parsed = animalData?.spirit_animal ?? animalData;
-      setAnimal(parsed);
+      // Treat empty object (no animal_name) as null so the "no animal" state shows
+      const validAnimal = parsed?.animal_name ? parsed : null;
+      console.log('[Home] Parsed animal:', validAnimal);
+      setAnimal(validAnimal);
       setPrevGrowthStage(parsed?.growth_stage ?? 0);
       startDecayInterval();
     } catch (e) {
@@ -419,7 +422,7 @@ export default function HomeScreen() {
 
         {/* Stats */}
         <View style={styles.statsCard}>
-          <StatBar icon="🍖" label="Hunger" value={hunger} color={COLORS.orange} isLow={isHungry} />
+          <StatBar icon="🍽" label="Hunger" value={hunger} color={COLORS.orange} isLow={isHungry} />
           <View style={styles.statDivider} />
           <StatBar icon="💧" label="Hydration" value={hydration} color={COLORS.blue} isLow={isThirsty} />
           <View style={styles.statDivider} />
@@ -447,7 +450,7 @@ export default function HomeScreen() {
       {/* Action buttons */}
       <View style={[styles.actionBar, { paddingBottom: insets.bottom + 80 }]}>
         <AnimatedPressable onPress={handleFeed} style={styles.actionButton}>
-          <Text style={styles.actionButtonEmoji}>🍖</Text>
+          <Text style={styles.actionButtonEmoji}>🍽</Text>
           <Text style={styles.actionButtonLabel}>Feed</Text>
         </AnimatedPressable>
 
