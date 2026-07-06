@@ -6,14 +6,17 @@ import { COLORS } from '@/constants/SpiritColors';
 import { StarField } from '@/components/StarField';
 import { getDeviceId } from '@/utils/device';
 import { apiCall } from '@/utils/api';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function EntryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user, loading: authLoading } = useAuth();
   const titleOpacity = useRef(new Animated.Value(0)).current;
   const titleScale = useRef(new Animated.Value(0.8)).current;
   const subtitleOpacity = useRef(new Animated.Value(0)).current;
   const orbGlow = useRef(new Animated.Value(0.4)).current;
+  const hasNavigated = useRef(false);
 
   useEffect(() => {
     // Entrance animation
@@ -32,9 +35,22 @@ export default function EntryScreen() {
         Animated.timing(orbGlow, { toValue: 0.4, duration: 2000, useNativeDriver: true }),
       ])
     ).start();
-
-    initApp();
   }, []);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (hasNavigated.current) return;
+
+    if (!user) {
+      console.log('[App] No authenticated user, navigating to auth screen');
+      hasNavigated.current = true;
+      setTimeout(() => router.replace('/auth-screen'), 800);
+      return;
+    }
+
+    console.log('[App] User authenticated:', user.email, '— initializing app');
+    initApp();
+  }, [authLoading, user]);
 
   async function initApp() {
     try {
@@ -46,7 +62,7 @@ export default function EntryScreen() {
         body: JSON.stringify({ device_id: deviceId, timezone }),
       });
       console.log('[App] Init response:', data);
-      // Give the animation a moment to breathe
+      hasNavigated.current = true;
       setTimeout(() => {
         if (data?.has_spirit_animal) {
           console.log('[App] User has spirit animal, navigating to home');
@@ -58,7 +74,7 @@ export default function EntryScreen() {
       }, 1200);
     } catch (e) {
       console.error('[App] Init failed:', e);
-      // Default to onboarding on error
+      hasNavigated.current = true;
       setTimeout(() => {
         router.replace('/onboarding/birth-date');
       }, 1500);

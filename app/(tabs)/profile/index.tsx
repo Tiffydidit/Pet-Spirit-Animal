@@ -6,12 +6,15 @@ import {
   ScrollView,
   Animated,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '@/constants/SpiritColors';
 import { StarField } from '@/components/StarField';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { getDeviceId } from '@/utils/device';
 import { apiCall } from '@/utils/api';
+import { useAuth } from '@/contexts/AuthContext';
+import { authClient } from '@/lib/auth';
 
 interface BirthChart {
   sun_sign: string;
@@ -110,11 +113,14 @@ function DimensionBar({ leftLabel, rightLabel, score, index }: DimensionBarProps
 }
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user, signOut } = useAuth();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [symbolismExpanded, setSymbolismExpanded] = useState(false);
   const [error, setError] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -140,6 +146,21 @@ export default function ProfileScreen() {
   function toggleSymbolism() {
     console.log('[Profile] Symbolism section toggled, expanded:', !symbolismExpanded);
     setSymbolismExpanded((v) => !v);
+  }
+
+  async function handleSignOut() {
+    console.log('[Profile] Sign out button pressed');
+    setSigningOut(true);
+    try {
+      await signOut();
+      console.log('[Profile] Sign out successful, navigating to auth screen');
+      router.replace('/auth-screen');
+    } catch (err) {
+      console.error('[Profile] Sign out failed:', err);
+      router.replace('/auth-screen');
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   if (loading) {
@@ -190,6 +211,28 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.screenTitle}>Your Cosmic Profile</Text>
+
+        {/* User Identity Card */}
+        {user && (
+          <View style={styles.userCard}>
+            <View style={styles.userAvatarCircle}>
+              <Text style={styles.userAvatarLetter}>
+                {(user.name ?? user.email ?? '?').charAt(0).toUpperCase()}
+              </Text>
+            </View>
+            <View style={styles.userInfo}>
+              {user.name ? <Text style={styles.userName}>{user.name}</Text> : null}
+              <Text style={styles.userEmail}>{user.email}</Text>
+            </View>
+            <AnimatedPressable
+              onPress={handleSignOut}
+              disabled={signingOut}
+              style={[styles.signOutButton, signingOut && styles.signOutButtonDisabled]}
+            >
+              <Text style={styles.signOutText}>{signingOut ? '...' : 'Sign Out'}</Text>
+            </AnimatedPressable>
+          </View>
+        )}
 
         {/* Spirit Animal Card */}
         <View style={styles.animalCard}>
@@ -310,6 +353,63 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     letterSpacing: 0.5,
     marginBottom: 20,
+  },
+  userCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    boxShadow: '0 4px 20px rgba(192, 132, 252, 0.10)',
+  },
+  userAvatarCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: COLORS.primaryMuted,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userAvatarLetter: {
+    fontSize: 22,
+    fontFamily: 'Cinzel_700Bold',
+    color: COLORS.primary,
+  },
+  userInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  userName: {
+    fontSize: 15,
+    fontFamily: 'Nunito_700Bold',
+    color: COLORS.text,
+  },
+  userEmail: {
+    fontSize: 12,
+    fontFamily: 'Nunito_400Regular',
+    color: COLORS.textSecondary,
+  },
+  signOutButton: {
+    backgroundColor: COLORS.surfaceSecondary,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  signOutButtonDisabled: {
+    opacity: 0.5,
+  },
+  signOutText: {
+    fontSize: 13,
+    fontFamily: 'Nunito_600SemiBold',
+    color: COLORS.danger,
   },
   animalCard: {
     backgroundColor: COLORS.surface,
