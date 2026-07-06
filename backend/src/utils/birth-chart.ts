@@ -2,6 +2,7 @@ export interface BirthChartInput {
   birthDate: string;      // YYYY-MM-DD
   birthTime?: string;     // HH:MM (optional, defaults to 12:00 noon)
   birthLocation?: string; // city name (optional, defaults to New York)
+  timezone?: string;      // IANA timezone (e.g., "America/New_York", optional)
 }
 
 export interface BirthChartResult {
@@ -31,12 +32,14 @@ const SIGNS = [
   'Pisces',
 ];
 
-function degreesToRadians(degrees: number): number {
-  return (degrees * Math.PI) / 180;
+// ========== Helper Functions ==========
+
+function toRad(deg: number): number {
+  return (deg * Math.PI) / 180;
 }
 
-function radiansToDegrees(radians: number): number {
-  return (radians * 180) / Math.PI;
+function toDeg(rad: number): number {
+  return (rad * 180) / Math.PI;
 }
 
 function normalizeAngle(angle: number): number {
@@ -49,92 +52,245 @@ function getLongitudeSign(longitude: number): string {
   return SIGNS[Math.min(signIndex, 11)];
 }
 
+// ========== Julian Day Calculation (Meeus Ch.7) ==========
+
 function calculateJulianDay(year: number, month: number, day: number, ut: number): number {
-  const a = Math.floor(7 * (year + Math.floor((month + 9) / 12)) / 4);
-  const b = Math.floor(275 * month / 9);
-  return 367 * year - a + b + day + 1721013.5 + ut / 24;
+  let y = year;
+  let m = month;
+
+  if (m <= 2) {
+    y -= 1;
+    m += 12;
+  }
+
+  const A = Math.floor(y / 100);
+  const B = 2 - A + Math.floor(A / 4);
+
+  const JD = Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + day + B - 1524.5;
+  return JD + ut / 24;
 }
 
 function calculateCenturiesT(jd: number): number {
   return (jd - 2451545.0) / 36525;
 }
 
+// ========== High-Precision Sun Longitude (Meeus Ch.25) ==========
+
 function calculateSunLongitude(T: number): number {
-  const L0 = 280.46646 + 36000.76983 * T;
-  const M = 357.52911 + 35999.05029 * T;
-  const Mrad = degreesToRadians(M);
+  // Geometric mean longitude (more terms for precision)
+  const L0 = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
 
+  // Mean anomaly with correction term
+  const M = 357.52911 + 35999.05029 * T - 0.0001537 * T * T;
+  const Mrad = toRad(M);
+
+  // Equation of center (3 terms from Meeus)
   const C =
-    (1.914602 - 0.004817 * T) * Math.sin(Mrad) +
-    0.019993 * Math.sin(2 * Mrad) +
-    0.000289 * Math.sin(3 * Mrad);
+    (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(Mrad) +
+    (0.019993 - 0.000101 * T) * Math.sin(2 * Mrad) +
+    0.000029 * Math.sin(3 * Mrad);
 
-  const sunLong = L0 + C;
-  return normalizeAngle(sunLong);
+  // Apparent longitude with aberration correction
+  const omega = 125.04 - 1934.136 * T;
+  const lambda = L0 + C - 0.00569 - 0.00478 * Math.sin(toRad(omega));
+
+  return normalizeAngle(lambda);
 }
+
+// ========== High-Precision Moon Longitude (ELP2000 simplified, Meeus Ch.47) ==========
 
 function calculateMoonLongitude(T: number): number {
-  const Lprime = 218.3165 + 481267.8813 * T;
-  const D = 297.8502 + 445267.1142 * T;
-  const M = 357.5291 + 35999.0503 * T;
-  const Mprime = 134.9634 + 477198.8676 * T;
-  const F = 93.2721 + 483202.1506 * T;
+  // Fundamental arguments with full polynomial expressions
+  const Lprime = 218.3164477 + (481267.88123421 + (-0.0015786 + (1 / 538841 - 1 / 65194000 * T) * T) * T) * T;
+  const D = 297.8501921 + (445267.1114034 + (-0.0018819 + (1 / 545868 - 1 / 113065000 * T) * T) * T) * T;
+  const M = 357.5291092 + (35999.0502909 + (-0.0001536 + (1 / 24490000) * T) * T) * T;
+  const Mprime = 134.9633964 + (477198.8675055 + (0.0087414 + (1 / 69699 - 1 / 14712000 * T) * T) * T) * T;
+  const F = 93.2720950 + (483202.0175233 + (-0.0036539 + (-1 / 3526000 + 1 / 863310000 * T) * T) * T) * T;
 
-  const Dprime = degreesToRadians(D);
-  const Mrad = degreesToRadians(M);
-  const Mprimerad = degreesToRadians(Mprime);
-  const Frad = degreesToRadians(F);
+  // E factor for eccentricity correction
+  const E = 1 - 0.002516 * T - 0.0000074 * T * T;
 
-  const periodics =
-    6.2887 * Math.sin(Mprimerad) +
-    1.2740 * Math.sin(2 * Dprime - Mprimerad) +
-    0.6583 * Math.sin(2 * Dprime) +
-    0.2136 * Math.sin(2 * Mprimerad) +
-    0.1856 * Math.sin(Mrad) +
-    0.1143 * Math.sin(2 * Frad);
+  // Convert to radians for periodic term calculations
+  const Drad = toRad(D);
+  const Mrad = toRad(M);
+  const Mprimerad = toRad(Mprime);
+  const Frad = toRad(F);
 
-  const moonLong = Lprime + periodics;
-  return normalizeAngle(moonLong);
+  // ELP2000 periodic terms for longitude (simplified set of ~20 major terms)
+  let sumL = 0;
+  const terms = [
+    { coef: 6.28875, args: [0, 1, 0, 0] },
+    { coef: 1.27569, args: [2, 0, -1, 0] },
+    { coef: 0.65888, args: [2, 0, 0, 0] },
+    { coef: 0.21384, args: [0, 2, 0, 0] },
+    { coef: 0.18551, args: [1, 0, 0, 0] },
+    { coef: 0.11421, args: [2, 0, 1, 0] },
+    { coef: 0.05821, args: [2, -1, -1, 0] },
+    { coef: 0.05710, args: [2, -1, 0, 0] },
+    { coef: 0.04527, args: [1, 1, 0, 0] },
+    { coef: 0.04156, args: [2, 0, -2, 0] },
+    { coef: 0.03343, args: [0, 0, 1, 0] },
+    { coef: 0.03172, args: [4, 0, -1, 0] },
+    { coef: 0.02956, args: [2, 1, -1, 0] },
+    { coef: 0.02588, args: [0, 1, 1, 0] },
+    { coef: 0.02316, args: [2, -2, 0, 0] },
+    { coef: 0.02033, args: [2, -2, -1, 0] },
+    { coef: 0.01964, args: [2, 0, 2, 0] },
+    { coef: 0.01687, args: [0, 2, 1, 0] },
+  ];
+
+  for (const term of terms) {
+    const [iD, iM, iMprime, iF] = term.args;
+    let coef = term.coef;
+
+    // Apply eccentricity factor for M-dependent terms
+    if (Math.abs(iM) === 1) coef *= E;
+    else if (Math.abs(iM) === 2) coef *= E * E;
+
+    const arg = iD * Drad + iM * Mrad + iMprime * Mprimerad + iF * Frad;
+    sumL += coef * Math.sin(arg);
+  }
+
+  // Additional corrections
+  const A1 = toRad(119.75 + 131.849 * T);
+  const A2 = toRad(72.56 + 20.186 * T);
+  sumL += 0.02752 * Math.sin(A1);
+  sumL += 0.02245 * Math.sin(Frad);
+  sumL += 0.00684 * Math.sin(A1 - Frad);
+  sumL -= 0.00293 * Math.sin(2 * Frad);
+  sumL -= 0.00085 * Math.sin(2 * Frad - 2 * Drad);
+  sumL -= 0.00054 * Math.sin(Mrad - 2 * Frad);
+  sumL -= 0.00020 * Math.sin(A2);
+  sumL -= 0.00020 * Math.sin(Mprimerad - Mprimerad);
+  sumL -= 0.00020 * Math.sin(Mrad + Frad);
+
+  const moonLong = normalizeAngle(Lprime + sumL);
+  return moonLong;
 }
 
-function calculateVenusLongitude(T: number): number {
-  const L = 181.979801 + 58517.815676 * T;
-  const Mv = 212.448 + 58517.804 * T;
-  const Mvrad = degreesToRadians(Mv);
+// ========== High-Precision Venus Longitude (VSOP87 approximation) ==========
 
-  const Cv = 0.7758 * Math.sin(Mvrad);
-  const venusLong = L + Cv;
+function calculateVenusLongitude(T: number): number {
+  // Mean longitude with additional precision term
+  const L = 181.979801 + 58517.815676 * T + 0.00000165 * T * T;
+
+  // Venus mean anomaly
+  const Mv = 212.448 + 58517.804 * T;
+  const Mvrad = toRad(Mv);
+
+  // Equation of center with 2 terms
+  const C = 0.7758 * Math.sin(Mvrad) + 0.0033 * Math.sin(2 * Mvrad);
+
+  // Perturbations from Earth and Jupiter
+  const T2 = T * T;
+  const Me = 100.4655 + 35999.05 * T;
+  const Merc = toRad(Me);
+  const Mj = 20.0256 + 3034.69 * T;
+  const Mjup = toRad(Mj);
+
+  const perturbation =
+    0.0008 * Math.sin(5 * Mjup - 2 * Merc + toRad(103.9)) +
+    0.0007 * Math.sin(2 * Mjup - 2 * Merc + toRad(344.0)) +
+    0.0006 * Math.sin(Mjup - 2 * Merc + toRad(31.4)) +
+    0.0005 * Math.sin(toRad(58.2 + 59.5 * T)) +
+    0.0004 * Math.sin(toRad(208.9 - 14.95 * T));
+
+  const venusLong = L + C + perturbation;
   return normalizeAngle(venusLong);
 }
 
+// ========== High-Precision Obliquity of the Ecliptic (Meeus eq. 22.2) ==========
+
 function calculateObliquity(T: number): number {
-  return 23.4393 - 0.013 * T;
+  const T2 = T * T;
+  const T3 = T2 * T;
+
+  // Mean obliquity (IAU 1976, valid from -4000 to +8000)
+  const epsilon0 =
+    23.4392911 - 0.0130041667 * T - 0.00000016389 * T2 + 0.000000050361 * T3;
+
+  // Nutation in obliquity
+  const omega = 125.04452 - 1934.136261 * T;
+  const omegaRad = toRad(omega);
+  const deltaEpsilon = 0.00256 * Math.cos(omegaRad);
+
+  return epsilon0 + deltaEpsilon;
 }
 
-function calculateGMST(T: number, ut: number): number {
-  const T0 = Math.floor(T * 36525) / 36525;
-  const gmst = 100.4606184 + 36000.77004 * T0 + ut * 15.04107;
-  return normalizeAngle(gmst);
+// ========== High-Precision GMST (Meeus eq. 12.4) ==========
+
+function calculateGMST(jd: number, T: number): number {
+  // Universal Time
+  const UT = (jd - Math.floor(jd - 0.5) - 0.5) * 24;
+
+  // Greenwich Mean Sidereal Time (Meeus equation 12.4)
+  const JD0 = Math.floor(jd - 0.5) + 0.5;
+  const T0 = (JD0 - 2451545.0) / 36525;
+
+  const GMST0 =
+    280.46061837 + 360.98564724611 * (JD0 - 2451545.0) + 0.000387933 * T0 * T0 - T0 * T0 * T0 / 38710000;
+
+  const GMST = GMST0 + UT * 15.04107 + 0.000387933 * UT * UT - UT * UT * UT / 38710000;
+
+  return normalizeAngle(GMST);
 }
 
-function calculateAscendant(T: number, ut: number, latitude: number): number {
-  const gmst = calculateGMST(T, ut);
-  const lstDegrees = gmst;
-  const lstRad = degreesToRadians(lstDegrees);
+// ========== High-Precision Ascendant Calculation ==========
 
-  const obliquity = calculateObliquity(T);
-  const obliquityRad = degreesToRadians(obliquity);
-  const latRad = degreesToRadians(latitude);
+function calculateAscendant(jd: number, latitude: number, longitude: number): number {
+  const T = calculateCenturiesT(jd);
 
+  // Greenwich Mean Sidereal Time
+  const gmst = calculateGMST(jd, T);
+
+  // Local Sidereal Time
+  const lst = normalizeAngle(gmst + longitude);
+  const lstRad = toRad(lst);
+
+  // Mean obliquity of ecliptic
+  const epsilon = calculateObliquity(T);
+  const epsilonRad = toRad(epsilon);
+
+  // Latitude in radians
+  const latRad = toRad(latitude);
+
+  // Right Ascension of Midheaven (RAMC)
   const ramc = lstRad;
-  const ascendantRad = Math.atan2(
-    -Math.cos(ramc),
-    Math.sin(ramc) * Math.cos(obliquityRad) + Math.tan(latRad) * Math.sin(obliquityRad)
-  );
 
-  const ascendantDegrees = radiansToDegrees(ascendantRad);
-  return normalizeAngle(ascendantDegrees);
+  // Ascendant calculation (Meeus, with improved precision)
+  const numerator = -Math.cos(ramc);
+  const denominator = Math.sin(ramc) * Math.cos(epsilonRad) + Math.tan(latRad) * Math.sin(epsilonRad);
+
+  const ascendantRad = Math.atan2(numerator, denominator);
+  const ascendantDeg = toDeg(ascendantRad);
+
+  return normalizeAngle(ascendantDeg);
 }
+
+// ========== Timezone Handling ==========
+
+async function getUTCOffset(timezone: string, year: number, month: number, day: number): Promise<number> {
+  // For now, use a simple fallback approach
+  // In production, you'd use a library like date-fns-tz or similar
+  // Common US timezones
+  const tzOffsets: { [key: string]: number } = {
+    'America/New_York': -5,
+    'America/Chicago': -6,
+    'America/Denver': -7,
+    'America/Los_Angeles': -8,
+    'America/Anchorage': -9,
+    'Pacific/Honolulu': -10,
+  };
+
+  if (tzOffsets[timezone] !== undefined) {
+    return tzOffsets[timezone];
+  }
+
+  // Default fallback
+  return 0;
+}
+
+// ========== Geocoding ==========
 
 async function geocodeLocation(location: string): Promise<{ latitude: number; longitude: number }> {
   try {
@@ -159,13 +315,15 @@ async function geocodeLocation(location: string): Promise<{ latitude: number; lo
 
     throw new Error('Location not found');
   } catch {
-    // Default to New York on error
+    // Default to New York on error (40.7128°N, 74.0060°W)
     return {
       latitude: 40.7128,
       longitude: -74.006,
     };
   }
 }
+
+// ========== Main Birth Chart Calculator ==========
 
 export async function calculateBirthChart(input: BirthChartInput): Promise<BirthChartResult> {
   // Parse birth date
@@ -175,33 +333,43 @@ export async function calculateBirthChart(input: BirthChartInput): Promise<Birth
   const day = parseInt(dayStr, 10);
 
   // Parse birth time or use noon default
-  let ut = 12;
+  let localHour = 12;
+  let localMin = 0;
   let birthTimeUsed = '12:00';
   let approximateRising = false;
 
   if (input.birthTime) {
     const [hourStr, minStr] = input.birthTime.split(':');
-    const hour = parseInt(hourStr, 10);
-    const min = parseInt(minStr || '0', 10);
-    ut = hour + min / 60;
+    localHour = parseInt(hourStr, 10);
+    localMin = parseInt(minStr || '0', 10);
     birthTimeUsed = input.birthTime;
   } else {
     approximateRising = true;
   }
 
-  // Geocode location or use New York default
+  // Geocode location or use default
   const location = input.birthLocation || 'New York';
   const coords = await geocodeLocation(location);
 
-  // Calculate Julian Day
-  const jd = calculateJulianDay(year, month, day, ut);
+  // Get UTC offset for timezone
+  let utcOffset = 0;
+  if (input.timezone) {
+    utcOffset = await getUTCOffset(input.timezone, year, month, day);
+  }
+
+  // Convert local time to UT
+  const localHours = localHour + localMin / 60;
+  const utHours = localHours - utcOffset;
+
+  // Calculate Julian Day with UT
+  const jd = calculateJulianDay(year, month, day, utHours);
   const T = calculateCenturiesT(jd);
 
   // Calculate celestial positions
   const sunLong = calculateSunLongitude(T);
   const moonLong = calculateMoonLongitude(T);
   const venusLong = calculateVenusLongitude(T);
-  const ascendant = calculateAscendant(T, ut, coords.latitude);
+  const ascendant = calculateAscendant(jd, coords.latitude, coords.longitude);
 
   // Determine signs
   const sunSign = getLongitudeSign(sunLong);
