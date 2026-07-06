@@ -16,8 +16,8 @@ import { getDeviceId } from '@/utils/device';
 import { apiCall } from '@/utils/api';
 
 interface SpiritAnimal {
-  name: string;
-  emoji: string;
+  animal_name: string;
+  animal_emoji: string;
   symbolism: string;
   personal_connection: string;
   growth_stage: number;
@@ -79,14 +79,14 @@ export default function RevealScreen() {
       console.log('[Reveal] Spirit animal data:', data);
       const animalData: SpiritAnimal = data?.spirit_animal ?? data;
       setAnimal(animalData);
-      await scheduleNotifications(animalData.name);
+      await scheduleNotifications(animalData.animal_name);
       startRevealAnimation();
     } catch (e) {
       console.error('[Reveal] Failed to load spirit animal:', e);
       // Use placeholder data so the screen still works
       const placeholder: SpiritAnimal = {
-        name: 'Spirit Animal',
-        emoji: '🦋',
+        animal_name: 'Spirit Animal',
+        animal_emoji: '🦋',
         symbolism: 'Transformation, freedom, and the beauty of change.',
         personal_connection: 'Your spirit animal reflects your unique cosmic energy.',
         growth_stage: 0,
@@ -214,12 +214,12 @@ export default function RevealScreen() {
               },
             ]}
           >
-            {animal.emoji}
+            {animal.animal_emoji}
           </Animated.Text>
         </View>
 
         <Animated.View style={{ opacity: contentOpacity, alignItems: 'center' }}>
-          <Text style={styles.animalName}>{animal.name}</Text>
+          <Text style={styles.animalName}>{animal.animal_name}</Text>
           <Text style={styles.animalSubtitle}>has chosen you</Text>
         </Animated.View>
 

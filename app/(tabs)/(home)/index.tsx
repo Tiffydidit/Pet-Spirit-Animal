@@ -17,8 +17,8 @@ import { getDeviceId } from '@/utils/device';
 import { apiCall } from '@/utils/api';
 
 interface SpiritAnimalData {
-  name: string;
-  emoji: string;
+  animal_name: string;
+  animal_emoji: string;
   hunger: number;
   hydration: number;
   happiness: number;
@@ -369,7 +369,7 @@ export default function HomeScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.animalName}>{animal.name}</Text>
+          <Text style={styles.animalName}>{animal.animal_name}</Text>
           <View style={styles.stageBadge}>
             <Text style={styles.stageBadgeText}>{growthLabel}</Text>
           </View>
@@ -412,7 +412,7 @@ export default function HomeScreen() {
                 },
               ]}
             >
-              {animal.emoji}
+              {animal.animal_emoji}
             </Animated.Text>
           </AnimatedPressable>
         </View>
