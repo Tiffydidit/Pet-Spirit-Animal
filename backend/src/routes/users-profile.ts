@@ -56,6 +56,7 @@ export function registerUsersProfileRoutes(app: App, fastify: FastifyInstance) {
                 animal_emoji: { type: 'string' },
                 growth_stage: { type: 'number' },
                 symbolism: { type: 'string' },
+                personal_connection: { type: 'string' },
               },
             },
           },
@@ -143,6 +144,7 @@ export function registerUsersProfileRoutes(app: App, fastify: FastifyInstance) {
           animal_emoji: animal.animal_emoji,
           growth_stage: parseFloat(animal.growth_stage as string),
           symbolism: animal.symbolism,
+          personal_connection: animal.personal_connection,
         };
         app.logger.info({ user_id: user.id, animal_name: animal.animal_name }, 'Spirit animal found');
       }
