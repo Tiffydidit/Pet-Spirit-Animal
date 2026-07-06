@@ -4,6 +4,14 @@ export const users = pgTable('users', {
   id: text('id').primaryKey(),
   device_id: text('device_id').unique().notNull(),
   timezone: text('timezone'),
+  birth_date: text('birth_date'),
+  birth_time: text('birth_time'),
+  birth_location: text('birth_location'),
+  mbti_type: text('mbti_type'),
+  sun_sign: text('sun_sign'),
+  moon_sign: text('moon_sign'),
+  rising_sign: text('rising_sign'),
+  venus_sign: text('venus_sign'),
   created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -52,6 +60,14 @@ export const spirit_animals = pgTable('spirit_animals', {
   image_prompt: text('image_prompt'),
   baby_image_url: text('baby_image_url'),
   adult_image_url: text('adult_image_url'),
+  growth_stage: numeric('growth_stage').default('0.0').notNull(),
+  hunger: numeric('hunger').default('100.0').notNull(),
+  hydration: numeric('hydration').default('100.0').notNull(),
+  happiness: numeric('happiness').default('100.0').notNull(),
+  last_fed_at: text('last_fed_at'),
+  last_hydrated_at: text('last_hydrated_at'),
+  last_played_at: text('last_played_at'),
+  last_decay_at: text('last_decay_at'),
   created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -76,5 +92,13 @@ export const care_events = pgTable('care_events', {
   id: text('id').primaryKey(),
   pet_id: text('pet_id').notNull().references(() => pets.id, { onDelete: 'cascade' }),
   event_type: text('event_type').notNull(),
+  created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const mbti_answers = pgTable('mbti_answers', {
+  id: text('id').primaryKey(),
+  user_id: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  question_id: numeric('question_id').notNull(),
+  answer: text('answer').notNull(),
   created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });

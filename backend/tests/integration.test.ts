@@ -3,16 +3,14 @@ import { api, authenticatedApi, signUpTestUser, expectStatus, connectWebSocket, 
 
 describe("API Integration Tests", () => {
   // Shared state for chaining tests
-  let userId: string;
   let deviceId: string;
-  let authToken: string;
-  let mbtiAnswers: { question_id: string; answer: string }[];
+  let mbtiAnswers: { question_id: number; answer: string }[];
 
-  // ========== User Registration Tests ==========
+  // ========== User Init Tests ==========
 
-  test("Register or retrieve user by device_id", async () => {
+  test("Initialize or retrieve user by device_id", async () => {
     deviceId = `test-device-${Date.now()}`;
-    const res = await api("/api/users/register", {
+    const res = await api("/api/users/init", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -23,28 +21,27 @@ describe("API Integration Tests", () => {
     await expectStatus(res, 200);
     const data = await res.json();
     expect(data.user).toBeDefined();
-    expect(data.user.id).toBeDefined();
-    expect(data.user.device_id).toBe(deviceId);
-    expect(data.is_new).toBeDefined();
-    userId = data.user.id;
+    expect(data.has_spirit_animal).toBeDefined();
+    expect(typeof data.has_spirit_animal).toBe("boolean");
   });
 
-  test("Retrieve same user by device_id returns is_new=false", async () => {
-    const res = await api("/api/users/register", {
+  test("Retrieve same user by device_id again", async () => {
+    const res = await api("/api/users/init", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         device_id: deviceId,
+        timezone: "UTC",
       }),
     });
     await expectStatus(res, 200);
     const data = await res.json();
-    expect(data.user.id).toBe(userId);
-    expect(data.is_new).toBe(false);
+    expect(data.user).toBeDefined();
+    expect(data.has_spirit_animal).toBeDefined();
   });
 
-  test("Register with missing device_id returns 400", async () => {
-    const res = await api("/api/users/register", {
+  test("Initialize user with missing device_id returns 400", async () => {
+    const res = await api("/api/users/init", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -54,49 +51,64 @@ describe("API Integration Tests", () => {
     await expectStatus(res, 400);
   });
 
-  // ========== Birth Chart Tests ==========
-
-  test("Create birth chart for user", async () => {
-    const res = await api("/api/birth-chart", {
+  test("Initialize user with missing timezone returns 400", async () => {
+    const res = await api("/api/users/init", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        user_id: userId,
+        device_id: `test-device-${Date.now()}`,
+      }),
+    });
+    await expectStatus(res, 400);
+  });
+
+  // ========== Birth Info Tests ==========
+
+  test("Save birth info and calculate astrological signs", async () => {
+    const res = await api("/api/users/birth-info", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: deviceId,
         birth_date: "1990-05-15",
         birth_time: "14:30",
-        birth_city: "New York",
-        birth_country: "USA",
-        latitude: 40.7128,
-        longitude: -74.006,
+        birth_location: "New York, USA",
       }),
     });
     await expectStatus(res, 200);
     const data = await res.json();
-    expect(data.birth_profile).toBeDefined();
-    expect(data.birth_profile.id).toBeDefined();
-    expect(data.birth_profile.user_id).toBe(userId);
-    expect(data.birth_profile.sun_sign).toBeDefined();
-    expect(data.birth_profile.moon_sign).toBeDefined();
-    expect(data.birth_profile.mercury_sign).toBeDefined();
-    expect(data.birth_profile.venus_sign).toBeDefined();
-    expect(data.birth_profile.mars_sign).toBeDefined();
-    expect(data.birth_profile.jupiter_sign).toBeDefined();
-    expect(data.birth_profile.saturn_sign).toBeDefined();
+    expect(data.user).toBeDefined();
+    expect(data.birth_chart).toBeDefined();
   });
 
-  test("Create birth chart without required birth_date returns 400", async () => {
-    const res = await api("/api/birth-chart", {
+  test("Save birth info with only required fields", async () => {
+    const testDeviceId = `test-device-${Date.now()}`;
+    // First initialize the user
+    await api("/api/users/init", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        user_id: userId,
+        device_id: testDeviceId,
+        timezone: "UTC",
       }),
     });
-    await expectStatus(res, 400);
+    // Then save birth info
+    const res = await api("/api/users/birth-info", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: testDeviceId,
+        birth_date: "1985-03-20",
+      }),
+    });
+    await expectStatus(res, 200);
+    const data = await res.json();
+    expect(data.user).toBeDefined();
+    expect(data.birth_chart).toBeDefined();
   });
 
-  test("Create birth chart without required user_id returns 400", async () => {
-    const res = await api("/api/birth-chart", {
+  test("Save birth info with missing device_id returns 400", async () => {
+    const res = await api("/api/users/birth-info", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -106,23 +118,18 @@ describe("API Integration Tests", () => {
     await expectStatus(res, 400);
   });
 
-  test("Get birth chart for user", async () => {
-    const res = await api(`/api/birth-chart/${userId}`);
-    await expectStatus(res, 200);
-    const data = await res.json();
-    expect(data.birth_profile).toBeDefined();
-    expect(data.birth_profile.user_id).toBe(userId);
+  test("Save birth info with missing birth_date returns 400", async () => {
+    const res = await api("/api/users/birth-info", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: deviceId,
+      }),
+    });
+    await expectStatus(res, 400);
   });
 
-  test("Get birth chart for nonexistent user returns null", async () => {
-    const fakeUserId = "nonexistent-user-id";
-    const res = await api(`/api/birth-chart/${fakeUserId}`);
-    await expectStatus(res, 200);
-    const data = await res.json();
-    expect(data.birth_profile).toBe(null);
-  });
-
-  // ========== MBTI Tests ==========
+  // ========== MBTI Questions Tests ==========
 
   test("Get MBTI assessment questions", async () => {
     const res = await api("/api/mbti/questions");
@@ -133,34 +140,45 @@ describe("API Integration Tests", () => {
     expect(data.questions.length).toBeGreaterThan(0);
     // Store question IDs for later submission
     mbtiAnswers = data.questions.map((q: any) => ({
-      question_id: q.id,
+      question_id: q.id || 1,
       answer: "A",
     }));
   });
 
-  test("Submit MBTI answers and compute type", async () => {
+  // ========== MBTI Submit Tests ==========
+
+  test("Submit MBTI answers and calculate type", async () => {
+    // Ensure we have questions first
+    if (!mbtiAnswers || mbtiAnswers.length === 0) {
+      const qRes = await api("/api/mbti/questions");
+      const qData = await qRes.json();
+      mbtiAnswers = qData.questions.map((q: any) => ({
+        question_id: q.id || 1,
+        answer: "A",
+      }));
+    }
+
     const res = await api("/api/mbti/submit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        user_id: userId,
+        device_id: deviceId,
         answers: mbtiAnswers,
       }),
     });
     await expectStatus(res, 200);
     const data = await res.json();
-    expect(data.mbti_result).toBeDefined();
-    expect(data.mbti_result.id).toBeDefined();
-    expect(data.mbti_result.mbti_type).toBeDefined();
-    expect(data.mbti_result.dimension_scores).toBeDefined();
+    expect(data.mbti_type).toBeDefined();
+    expect(typeof data.mbti_type).toBe("string");
+    expect(data.description).toBeDefined();
   });
 
-  test("Submit MBTI without required user_id returns 400", async () => {
+  test("Submit MBTI without required device_id returns 400", async () => {
     const res = await api("/api/mbti/submit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        answers: mbtiAnswers,
+        answers: [{ question_id: 1, answer: "A" }],
       }),
     });
     await expectStatus(res, 400);
@@ -171,45 +189,28 @@ describe("API Integration Tests", () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        user_id: userId,
+        device_id: deviceId,
       }),
     });
     await expectStatus(res, 400);
   });
 
-  test("Get MBTI result for user", async () => {
-    const res = await api(`/api/mbti/${userId}`);
-    await expectStatus(res, 200);
-    const data = await res.json();
-    expect(data.mbti_result).toBeDefined();
-    expect(data.mbti_result.mbti_type).toBeDefined();
-  });
-
-  test("Get MBTI result for nonexistent user returns null", async () => {
-    const fakeUserId = "nonexistent-user-id";
-    const res = await api(`/api/mbti/${fakeUserId}`);
-    await expectStatus(res, 200);
-    const data = await res.json();
-    expect(data.mbti_result).toBe(null);
-  });
-
-  // ========== Spirit Animal Tests ==========
+  // ========== Spirit Animal Assign Tests ==========
 
   test("Assign spirit animal based on birth chart and MBTI", async () => {
     const res = await api("/api/spirit-animal/assign", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        user_id: userId,
+        device_id: deviceId,
       }),
     });
     await expectStatus(res, 200);
     const data = await res.json();
     expect(data.spirit_animal).toBeDefined();
-    expect(data.pet).toBeDefined();
   });
 
-  test("Assign spirit animal without required user_id returns 400", async () => {
+  test("Assign spirit animal without required device_id returns 400", async () => {
     const res = await api("/api/spirit-animal/assign", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -218,82 +219,39 @@ describe("API Integration Tests", () => {
     await expectStatus(res, 400);
   });
 
-  test("Get spirit animal for user", async () => {
-    const res = await api(`/api/spirit-animal/${userId}`);
+  // ========== Spirit Animal Get Tests ==========
+
+  test("Get spirit animal by device_id", async () => {
+    const res = await api(`/api/spirit-animal?device_id=${deviceId}`);
     await expectStatus(res, 200);
     const data = await res.json();
     expect(data.spirit_animal).toBeDefined();
   });
 
-  test("Get spirit animal for nonexistent user returns null", async () => {
-    const fakeUserId = "nonexistent-user-id";
-    const res = await api(`/api/spirit-animal/${fakeUserId}`);
-    await expectStatus(res, 200);
-    const data = await res.json();
-    expect(data.spirit_animal).toBe(null);
+  test("Get spirit animal without device_id returns error", async () => {
+    const res = await api(`/api/spirit-animal`);
+    // May return 400 or 404 depending on implementation
+    expect([400, 404]).toContain(res.status);
   });
 
-  // ========== Pet Care Tests ==========
+  // ========== Spirit Animal Care Tests ==========
 
-  test("Get pet state for user", async () => {
-    const res = await api(`/api/pet/${userId}`);
-    await expectStatus(res, 200);
-    const data = await res.json();
-    expect(data.pet).toBeDefined();
-  });
-
-  test("Get pet state for nonexistent user returns null", async () => {
-    const fakeUserId = "nonexistent-user-id";
-    const res = await api(`/api/pet/${fakeUserId}`);
-    await expectStatus(res, 200);
-    const data = await res.json();
-    expect(data.pet).toBe(null);
-  });
-
-  test("Feed pet", async () => {
-    const res = await api(`/api/pet/${userId}/care`, {
+  test("Feed spirit animal", async () => {
+    const res = await api("/api/spirit-animal/feed", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: "feed",
+        device_id: deviceId,
       }),
     });
     await expectStatus(res, 200);
     const data = await res.json();
-    expect(data.pet).toBeDefined();
-    expect(data.event).toBeDefined();
+    expect(data.spirit_animal).toBeDefined();
+    expect(data.message).toBeDefined();
   });
 
-  test("Water pet", async () => {
-    const res = await api(`/api/pet/${userId}/care`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "water",
-      }),
-    });
-    await expectStatus(res, 200);
-    const data = await res.json();
-    expect(data.pet).toBeDefined();
-    expect(data.event).toBeDefined();
-  });
-
-  test("Play with pet", async () => {
-    const res = await api(`/api/pet/${userId}/care`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "play",
-      }),
-    });
-    await expectStatus(res, 200);
-    const data = await res.json();
-    expect(data.pet).toBeDefined();
-    expect(data.event).toBeDefined();
-  });
-
-  test("Pet care without required action returns 400", async () => {
-    const res = await api(`/api/pet/${userId}/care`, {
+  test("Feed spirit animal without required device_id returns 400", async () => {
+    const res = await api("/api/spirit-animal/feed", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
@@ -301,48 +259,22 @@ describe("API Integration Tests", () => {
     await expectStatus(res, 400);
   });
 
-  test("Pet care with invalid action returns 400", async () => {
-    const res = await api(`/api/pet/${userId}/care`, {
+  test("Give water to spirit animal (hydrate)", async () => {
+    const res = await api("/api/spirit-animal/hydrate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: "invalid-action",
-      }),
-    });
-    await expectStatus(res, 400);
-  });
-
-  test("Apply weekly growth tick to pet", async () => {
-    const res = await api(`/api/pet/${userId}/grow`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-    });
-    await expectStatus(res, 200);
-    const data = await res.json();
-    expect(data.pet).toBeDefined();
-    expect(data.grew).toBeDefined();
-    expect(typeof data.grew).toBe("boolean");
-    expect(data.growth_delta).toBeDefined();
-    expect(typeof data.growth_delta).toBe("number");
-  });
-
-  test("Rename pet", async () => {
-    const newName = `TestPet-${Date.now()}`;
-    const res = await api(`/api/pet/${userId}/rename`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: newName,
+        device_id: deviceId,
       }),
     });
     await expectStatus(res, 200);
     const data = await res.json();
-    expect(data.pet).toBeDefined();
-    expect(data.pet.name).toBe(newName);
+    expect(data.spirit_animal).toBeDefined();
+    expect(data.message).toBeDefined();
   });
 
-  test("Rename pet without required name returns 400", async () => {
-    const res = await api(`/api/pet/${userId}/rename`, {
+  test("Hydrate spirit animal without required device_id returns 400", async () => {
+    const res = await api("/api/spirit-animal/hydrate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
@@ -350,35 +282,48 @@ describe("API Integration Tests", () => {
     await expectStatus(res, 400);
   });
 
-  // ========== User Status Tests ==========
-
-  test("Get full user status", async () => {
-    const res = await api(`/api/user/${userId}/status`);
+  test("Play with spirit animal", async () => {
+    const res = await api("/api/spirit-animal/play", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: deviceId,
+      }),
+    });
     await expectStatus(res, 200);
     const data = await res.json();
-    expect(data.has_birth_profile).toBeDefined();
-    expect(typeof data.has_birth_profile).toBe("boolean");
-    expect(data.has_mbti).toBeDefined();
-    expect(typeof data.has_mbti).toBe("boolean");
-    expect(data.has_spirit_animal).toBeDefined();
-    expect(typeof data.has_spirit_animal).toBe("boolean");
-    expect(data.has_pet).toBeDefined();
-    expect(typeof data.has_pet).toBe("boolean");
-    expect(data.birth_profile).toBeDefined();
-    expect(data.mbti_result).toBeDefined();
     expect(data.spirit_animal).toBeDefined();
-    expect(data.pet).toBeDefined();
+    expect(data.message).toBeDefined();
   });
 
-  test("Get user status for nonexistent user", async () => {
-    const fakeUserId = "nonexistent-user-id";
-    const res = await api(`/api/user/${fakeUserId}/status`);
+  test("Play with spirit animal without required device_id returns 400", async () => {
+    const res = await api("/api/spirit-animal/play", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    await expectStatus(res, 400);
+  });
+
+  test("Apply stat decay to spirit animal", async () => {
+    const res = await api("/api/spirit-animal/decay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: deviceId,
+      }),
+    });
     await expectStatus(res, 200);
     const data = await res.json();
-    // Should still return a status object, but with nulls/empty data
-    expect(data.has_birth_profile).toBe(false);
-    expect(data.has_mbti).toBe(false);
-    expect(data.has_spirit_animal).toBe(false);
-    expect(data.has_pet).toBe(false);
+    expect(data.spirit_animal).toBeDefined();
+  });
+
+  test("Apply decay to spirit animal without required device_id returns 400", async () => {
+    const res = await api("/api/spirit-animal/decay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    await expectStatus(res, 400);
   });
 });
