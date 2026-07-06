@@ -92,7 +92,7 @@ export default function AnalyzingScreen() {
 
   const ring1Spin = ring1Rotate.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   const ring2Spin = ring2Rotate.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-  const ring3Spin = ring3Rotate.interpolate({ inputRange: [0, -1], outputRange: ['0deg', '-360deg'] });
+  const ring3Spin = ring3Rotate.interpolate({ inputRange: [-1, 0], outputRange: ['-360deg', '0deg'] });
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
