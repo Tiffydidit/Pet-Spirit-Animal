@@ -101,7 +101,25 @@ export function registerSpiritAnimalRoutes(app: App, fastify: FastifyInstance) {
       }
 
       // Call AI to assign spirit animal
-      const prompt = `Assign a spirit animal for someone with: Sun sign: ${user.sun_sign}, Moon sign: ${user.moon_sign}, Rising sign: ${user.rising_sign}, Venus sign: ${user.venus_sign}, MBTI type: ${user.mbti_type}. Choose ONE animal from this list: Wolf, Fox, Owl, Eagle, Deer, Bear, Dolphin, Butterfly, Snow Leopard, Hummingbird, Raven, Sea Turtle, Phoenix, Dragon, Unicorn, Panther, Otter, Hawk, Elephant, Peacock. Return JSON: {"animal_type": "...", "animal_emoji": "...", "symbolism": "...", "personal_connection": "...", "image_prompt": "..."}`;
+      const prompt = `You are a mystical spirit animal oracle. Based on astrological birth chart data and MBTI personality type, assign the perfect spirit animal.
+
+User's astrological profile:
+- Sun sign: ${user.sun_sign}
+- Moon sign: ${user.moon_sign}
+- Rising sign: ${user.rising_sign}
+- Venus sign: ${user.venus_sign}
+- MBTI type: ${user.mbti_type}
+
+Choose ONE animal from this list: Wolf, Fox, Owl, Eagle, Deer, Bear, Dolphin, Butterfly, Snow Leopard, Hummingbird, Raven, Sea Turtle, Phoenix, Dragon, Unicorn, Panther, Otter, Hawk, Elephant, Peacock.
+
+Return ONLY valid JSON with no markdown, no code blocks, just raw JSON:
+{
+  "animal_type": "The animal name",
+  "animal_emoji": "Single emoji for the animal",
+  "symbolism": "2-3 paragraphs about the animal's spiritual meaning, mythology, and symbolism across cultures",
+  "personal_connection": "Explain how this spirit animal reflects the user's Sun sign in ${user.sun_sign}, Moon sign in ${user.moon_sign}, Rising sign in ${user.rising_sign}, Venus sign in ${user.venus_sign}, and MBTI type ${user.mbti_type}. Be specific about how each of these five factors connects to the spirit animal's traits and symbolism.",
+  "image_prompt": "A detailed Stable Diffusion style prompt for a cute baby version of this spirit animal in a mystical/ethereal style with soft glowing colors and magical forest background"
+}`;
 
       const animalData = await callOpenRouterAI(prompt);
 

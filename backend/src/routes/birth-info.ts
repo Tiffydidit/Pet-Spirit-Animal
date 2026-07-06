@@ -126,7 +126,13 @@ export function registerBirthInfoRoutes(app: App, fastify: FastifyInstance) {
       const sun_sign = calculateSunSign(birth_date);
 
       // Call AI for moon/rising/venus signs
-      const prompt = `Calculate the astrological signs for someone born on ${birth_date} at ${birth_time || '12:00'} in ${birth_location || 'unknown location'}. Return JSON: {"moon_sign": "...", "rising_sign": "...", "venus_sign": "...", "chart_summary": "..."}`;
+      const prompt = `You are an expert Western tropical astrologer using the Whole Sign house system. Use the TROPICAL zodiac (fixed to the seasons — Aries begins at the vernal equinox ~March 21, not the sidereal/Vedic system). For house assignments, use the Whole Sign house system: the Ascendant degree determines the rising sign, and that entire sign becomes the 1st house; each subsequent zodiac sign is one whole house. Calculate all planetary positions using tropical zodiac coordinates. Given a birth date, time, and location, calculate the Sun sign, Moon sign, Rising sign (Ascendant), Venus sign, Mercury sign, Mars sign, Jupiter sign, and Saturn sign. Return accurate results based on real ephemeris data for the given date, time, and coordinates.
+
+Birth date: ${birth_date}
+Birth time: ${birth_time || '12:00'}
+Location: ${birth_location || 'unknown location'}
+
+Return JSON: {"moon_sign": "...", "rising_sign": "...", "venus_sign": "...", "chart_summary": "..."}`;
       const aiData = await callOpenRouterAI(prompt);
 
       // Update user
