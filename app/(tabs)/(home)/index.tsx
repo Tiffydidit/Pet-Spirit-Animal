@@ -149,6 +149,7 @@ export default function HomeScreen() {
   const [playPlus, setPlayPlus] = useState(false);
   const [prevGrowthStage, setPrevGrowthStage] = useState(0);
   const [celebrating, setCelebrating] = useState(false);
+  const [rateLimitMsg, setRateLimitMsg] = useState('');
 
   const floatAnim = useRef(new Animated.Value(0)).current;
   const bounceAnim = useRef(new Animated.Value(1)).current;
@@ -275,10 +276,26 @@ export default function HomeScreen() {
     setTimeout(() => setFeedPlus(true), 10);
     try {
       const deviceId = await getDeviceId();
-      const data = await apiCall('/api/spirit-animal/feed', {
+      const { BACKEND_URL, getBearerToken } = await import('@/utils/api');
+      const token = await getBearerToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      console.log('[Home] POST /api/spirit-animal/feed', { device_id: deviceId });
+      const res = await fetch(`${BACKEND_URL}/api/spirit-animal/feed`, {
         method: 'POST',
+        headers,
         body: JSON.stringify({ device_id: deviceId }),
       });
+      console.log('[Home] Feed response status:', res.status);
+      if (res.status === 429) {
+        const body = await res.json().catch(() => ({}));
+        const msg = body.error ?? 'Come back later — your spirit animal needs rest!';
+        console.log('[Home] Feed rate limited:', msg);
+        setRateLimitMsg(msg);
+        return;
+      }
+      setRateLimitMsg('');
+      const data = await res.json();
       console.log('[Home] Feed response:', data);
       if (data) updateAnimalData(data?.spirit_animal ?? data);
     } catch (e) {
@@ -293,10 +310,26 @@ export default function HomeScreen() {
     setTimeout(() => setWaterPlus(true), 10);
     try {
       const deviceId = await getDeviceId();
-      const data = await apiCall('/api/spirit-animal/water', {
+      const { BACKEND_URL, getBearerToken } = await import('@/utils/api');
+      const token = await getBearerToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      console.log('[Home] POST /api/spirit-animal/water', { device_id: deviceId });
+      const res = await fetch(`${BACKEND_URL}/api/spirit-animal/water`, {
         method: 'POST',
+        headers,
         body: JSON.stringify({ device_id: deviceId }),
       });
+      console.log('[Home] Water response status:', res.status);
+      if (res.status === 429) {
+        const body = await res.json().catch(() => ({}));
+        const msg = body.error ?? 'Come back later — your spirit animal needs rest!';
+        console.log('[Home] Water rate limited:', msg);
+        setRateLimitMsg(msg);
+        return;
+      }
+      setRateLimitMsg('');
+      const data = await res.json();
       console.log('[Home] Water response:', data);
       if (data) updateAnimalData(data?.spirit_animal ?? data);
     } catch (e) {
@@ -311,10 +344,26 @@ export default function HomeScreen() {
     setTimeout(() => setPlayPlus(true), 10);
     try {
       const deviceId = await getDeviceId();
-      const data = await apiCall('/api/spirit-animal/play', {
+      const { BACKEND_URL, getBearerToken } = await import('@/utils/api');
+      const token = await getBearerToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      console.log('[Home] POST /api/spirit-animal/play', { device_id: deviceId });
+      const res = await fetch(`${BACKEND_URL}/api/spirit-animal/play`, {
         method: 'POST',
+        headers,
         body: JSON.stringify({ device_id: deviceId }),
       });
+      console.log('[Home] Play response status:', res.status);
+      if (res.status === 429) {
+        const body = await res.json().catch(() => ({}));
+        const msg = body.error ?? 'Come back later — your spirit animal needs rest!';
+        console.log('[Home] Play rate limited:', msg);
+        setRateLimitMsg(msg);
+        return;
+      }
+      setRateLimitMsg('');
+      const data = await res.json();
       console.log('[Home] Play response:', data);
       if (data) updateAnimalData(data?.spirit_animal ?? data);
     } catch (e) {
@@ -445,6 +494,12 @@ export default function HomeScreen() {
           </View>
           <Text style={styles.growthStageText}>{growthLabel}</Text>
         </View>
+
+        {rateLimitMsg ? (
+          <View style={styles.rateLimitBanner}>
+            <Text style={styles.rateLimitText}>⏳ {rateLimitMsg}</Text>
+          </View>
+        ) : null}
       </ScrollView>
 
       {/* Action buttons */}
@@ -687,5 +742,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'Nunito_600SemiBold',
     color: COLORS.textSecondary,
+  },
+  rateLimitBanner: {
+    backgroundColor: 'rgba(252, 211, 77, 0.12)',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(252, 211, 77, 0.3)',
+    alignItems: 'center',
+  },
+  rateLimitText: {
+    fontSize: 13,
+    fontFamily: 'Nunito_600SemiBold',
+    color: COLORS.accentGold,
+    textAlign: 'center',
   },
 });
