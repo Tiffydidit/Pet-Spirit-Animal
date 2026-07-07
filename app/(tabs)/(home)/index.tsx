@@ -330,8 +330,8 @@ export default function HomeScreen() {
       const token = await getBearerToken();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      console.log('[Home] POST /api/spirit-animal/water', { device_id: deviceId });
-      const res = await fetch(`${BACKEND_URL}/api/spirit-animal/water`, {
+      console.log('[Home] POST /api/spirit-animal/hydrate', { device_id: deviceId });
+      const res = await fetch(`${BACKEND_URL}/api/spirit-animal/hydrate`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ device_id: deviceId }),
