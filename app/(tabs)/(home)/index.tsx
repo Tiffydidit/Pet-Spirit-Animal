@@ -17,16 +17,21 @@ import { getDeviceId } from '@/utils/device';
 import { apiCall } from '@/utils/api';
 
 const INSPIRATIONAL_QUOTES = [
-  "\"The earth has music for those who listen.\" — Shakespeare",
-  "\"In every walk with nature, one receives far more than he seeks.\" — John Muir",
-  "\"Animals are such agreeable friends — they ask no questions, they pass no criticisms.\" — George Eliot",
-  "\"The greatness of a nation can be judged by the way its animals are treated.\" — Gandhi",
-  "\"Until one has loved an animal, a part of one's soul remains unawakened.\" — Anatole France",
-  "\"An animal's eyes have the power to speak a great language.\" — Martin Buber",
-  "\"The love for all living creatures is the most noble attribute of man.\" — Charles Darwin",
-  "\"Not all those who wander are lost.\" — J.R.R. Tolkien",
-  "\"In the middle of difficulty lies opportunity.\" — Albert Einstein",
-  "\"The best time to plant a tree was 20 years ago. The second best time is now.\" — Chinese Proverb",
+  "Remember, you are loved. 💜",
+  "You are enough, exactly as you are.",
+  "You matter more than you know.",
+  "You are worthy of all good things.",
+  "Your presence in this world makes a difference.",
+  "You are stronger than you believe.",
+  "You deserve kindness — especially from yourself.",
+  "You are seen, you are valued, you are loved.",
+  "Believe in yourself. You are capable of amazing things.",
+  "You bring light to the world just by being you.",
+  "You are not alone. You are deeply cared for.",
+  "Your feelings are valid and you are worthy of support.",
+  "You are growing every single day — be proud of yourself.",
+  "You are a gift to those around you.",
+  "You deserve peace, joy, and love — always.",
 ];
 
 function getRandomQuote(): string {
