@@ -69,6 +69,10 @@ export const spirit_animals = pgTable('spirit_animals', {
   last_hydrated_at: text('last_hydrated_at'),
   last_played_at: text('last_played_at'),
   last_decay_at: text('last_decay_at'),
+  feed_presses_this_hour: numeric('feed_presses_this_hour').default('0'),
+  water_presses_this_hour: numeric('water_presses_this_hour').default('0'),
+  play_presses_this_hour: numeric('play_presses_this_hour').default('0'),
+  hour_window_start: text('hour_window_start'),
   created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 

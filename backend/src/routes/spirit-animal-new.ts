@@ -429,10 +429,14 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
         rising_sign: user.rising_sign || null,
         venus_sign: user.venus_sign || null,
         growth_stage: '1',
-        hunger: '100',
-        hydration: '100',
-        happiness: '100',
+        hunger: '10',
+        hydration: '10',
+        happiness: '10',
         last_decay_at: now,
+        feed_presses_this_hour: '0',
+        water_presses_this_hour: '0',
+        play_presses_this_hour: '0',
+        hour_window_start: now,
       }).onConflictDoUpdate({
         target: schema.spirit_animals.user_id,
         set: {
@@ -567,10 +571,54 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
       const animal = animals[0];
       const now = new Date().toISOString();
 
+      // Constants
+      const MAX_PRESSES = 20;
+      const PRESS_INCREMENT = 20;
+      const BONUS_INTERVAL = 5;
+      const BONUS_AMOUNT = 5;
+
+      // Check and reset hour window if needed
+      let feedPresses = parseInt(animal.feed_presses_this_hour as any, 10) || 0;
+      let waterPresses = parseInt(animal.water_presses_this_hour as any, 10) || 0;
+      let playPresses = parseInt(animal.play_presses_this_hour as any, 10) || 0;
+      let hourWindowStart = animal.hour_window_start;
+
+      const windowExpired = !hourWindowStart || (new Date().getTime() - new Date(hourWindowStart).getTime()) > 3600000;
+      if (windowExpired) {
+        feedPresses = 0;
+        waterPresses = 0;
+        playPresses = 0;
+        hourWindowStart = now;
+      }
+
+      // Rate limit check
+      if (feedPresses >= MAX_PRESSES) {
+        app.logger.warn({ device_id, animal_id: animal.id }, 'Feed rate limit exceeded');
+        return reply.status(429).send({ error: 'Your spirit animal needs a rest! Come back later.' });
+      }
+
+      // Increment press count
+      feedPresses += 1;
+
+      // Calculate new hunger
+      let newHunger = parseFloat(animal.hunger as string) + PRESS_INCREMENT;
+      if (feedPresses % BONUS_INTERVAL === 0) {
+        newHunger += BONUS_AMOUNT;
+      }
+      newHunger = Math.min(100, newHunger);
+
+      // Calculate presses remaining
+      const pressesRemaining = MAX_PRESSES - feedPresses;
+
+      // Update record
       await app.db.update(schema.spirit_animals)
         .set({
-          hunger: '100.0',
+          hunger: newHunger.toString(),
           last_fed_at: now,
+          feed_presses_this_hour: feedPresses.toString(),
+          water_presses_this_hour: waterPresses.toString(),
+          play_presses_this_hour: playPresses.toString(),
+          hour_window_start: hourWindowStart,
         })
         .where(eq(schema.spirit_animals.id, animal.id))
         .execute();
@@ -585,6 +633,8 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
           animal_type: updated[0].animal_name,
         },
         message: `${animal.animal_name} is happily eating!`,
+        rate_limited: false,
+        presses_remaining: pressesRemaining,
       };
     } catch (error) {
       app.logger.error({ err: error, device_id }, 'Failed to feed spirit animal');
@@ -637,10 +687,54 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
       const animal = animals[0];
       const now = new Date().toISOString();
 
+      // Constants
+      const MAX_PRESSES = 20;
+      const PRESS_INCREMENT = 20;
+      const BONUS_INTERVAL = 5;
+      const BONUS_AMOUNT = 5;
+
+      // Check and reset hour window if needed
+      let feedPresses = parseInt(animal.feed_presses_this_hour as any, 10) || 0;
+      let waterPresses = parseInt(animal.water_presses_this_hour as any, 10) || 0;
+      let playPresses = parseInt(animal.play_presses_this_hour as any, 10) || 0;
+      let hourWindowStart = animal.hour_window_start;
+
+      const windowExpired = !hourWindowStart || (new Date().getTime() - new Date(hourWindowStart).getTime()) > 3600000;
+      if (windowExpired) {
+        feedPresses = 0;
+        waterPresses = 0;
+        playPresses = 0;
+        hourWindowStart = now;
+      }
+
+      // Rate limit check
+      if (waterPresses >= MAX_PRESSES) {
+        app.logger.warn({ device_id, animal_id: animal.id }, 'Hydrate rate limit exceeded');
+        return reply.status(429).send({ error: 'Your spirit animal needs a rest! Come back later.' });
+      }
+
+      // Increment press count
+      waterPresses += 1;
+
+      // Calculate new hydration
+      let newHydration = parseFloat(animal.hydration as string) + PRESS_INCREMENT;
+      if (waterPresses % BONUS_INTERVAL === 0) {
+        newHydration += BONUS_AMOUNT;
+      }
+      newHydration = Math.min(100, newHydration);
+
+      // Calculate presses remaining
+      const pressesRemaining = MAX_PRESSES - waterPresses;
+
+      // Update record
       await app.db.update(schema.spirit_animals)
         .set({
-          hydration: '100.0',
+          hydration: newHydration.toString(),
           last_hydrated_at: now,
+          feed_presses_this_hour: feedPresses.toString(),
+          water_presses_this_hour: waterPresses.toString(),
+          play_presses_this_hour: playPresses.toString(),
+          hour_window_start: hourWindowStart,
         })
         .where(eq(schema.spirit_animals.id, animal.id))
         .execute();
@@ -655,6 +749,8 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
           animal_type: updated[0].animal_name,
         },
         message: `${animal.animal_name} is drinking happily!`,
+        rate_limited: false,
+        presses_remaining: pressesRemaining,
       };
     } catch (error) {
       app.logger.error({ err: error, device_id }, 'Failed to hydrate spirit animal');
@@ -707,15 +803,54 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
       const animal = animals[0];
       const now = new Date().toISOString();
 
-      const newHunger = Math.min(100, parseFloat(animal.hunger as string) + 5);
-      const newHydration = Math.min(100, parseFloat(animal.hydration as string) + 5);
+      // Constants
+      const MAX_PRESSES = 20;
+      const PRESS_INCREMENT = 20;
+      const BONUS_INTERVAL = 5;
+      const BONUS_AMOUNT = 5;
 
+      // Check and reset hour window if needed
+      let feedPresses = parseInt(animal.feed_presses_this_hour as any, 10) || 0;
+      let waterPresses = parseInt(animal.water_presses_this_hour as any, 10) || 0;
+      let playPresses = parseInt(animal.play_presses_this_hour as any, 10) || 0;
+      let hourWindowStart = animal.hour_window_start;
+
+      const windowExpired = !hourWindowStart || (new Date().getTime() - new Date(hourWindowStart).getTime()) > 3600000;
+      if (windowExpired) {
+        feedPresses = 0;
+        waterPresses = 0;
+        playPresses = 0;
+        hourWindowStart = now;
+      }
+
+      // Rate limit check
+      if (playPresses >= MAX_PRESSES) {
+        app.logger.warn({ device_id, animal_id: animal.id }, 'Play rate limit exceeded');
+        return reply.status(429).send({ error: 'Your spirit animal needs a rest! Come back later.' });
+      }
+
+      // Increment press count
+      playPresses += 1;
+
+      // Calculate new happiness
+      let newHappiness = parseFloat(animal.happiness as string) + PRESS_INCREMENT;
+      if (playPresses % BONUS_INTERVAL === 0) {
+        newHappiness += BONUS_AMOUNT;
+      }
+      newHappiness = Math.min(100, newHappiness);
+
+      // Calculate presses remaining
+      const pressesRemaining = MAX_PRESSES - playPresses;
+
+      // Update record (no side-effects to hunger/hydration)
       await app.db.update(schema.spirit_animals)
         .set({
-          happiness: '100.0',
-          hunger: newHunger.toString(),
-          hydration: newHydration.toString(),
+          happiness: newHappiness.toString(),
           last_played_at: now,
+          feed_presses_this_hour: feedPresses.toString(),
+          water_presses_this_hour: waterPresses.toString(),
+          play_presses_this_hour: playPresses.toString(),
+          hour_window_start: hourWindowStart,
         })
         .where(eq(schema.spirit_animals.id, animal.id))
         .execute();
@@ -730,6 +865,8 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
           animal_type: updated[0].animal_name,
         },
         message: `${animal.animal_name} is playing joyfully!`,
+        rate_limited: false,
+        presses_remaining: pressesRemaining,
       };
     } catch (error) {
       app.logger.error({ err: error, device_id }, 'Failed to play with spirit animal');
@@ -783,15 +920,19 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
       const lastDecay = animal.last_decay_at ? new Date(animal.last_decay_at) : now;
       const hoursSinceDecay = (now.getTime() - lastDecay.getTime()) / (1000 * 60 * 60);
 
-      let hunger = Math.max(0, parseFloat(animal.hunger as string) - 10 * hoursSinceDecay);
-      let hydration = Math.max(0, parseFloat(animal.hydration as string) - 8 * hoursSinceDecay);
-      let happiness = Math.max(0, parseFloat(animal.happiness as string) - 5 * hoursSinceDecay);
+      // Constants
+      const DECAY_RATE = 0.4;
+
+      // Calculate decay amount
+      const decayAmount = DECAY_RATE * hoursSinceDecay;
+
+      // Apply decay
+      let hunger = Math.max(0, parseFloat(animal.hunger as string) - decayAmount);
+      let hydration = Math.max(0, parseFloat(animal.hydration as string) - decayAmount);
+      let happiness = Math.max(0, parseFloat(animal.happiness as string) - decayAmount);
       let growth = parseFloat(animal.growth_stage as string) + 0.00298 * hoursSinceDecay;
 
-      if (hunger < 30 && hydration < 30 && happiness < 30) {
-        growth = Math.max(0, growth - 2);
-      }
-
+      // Cap at 100
       hunger = Math.min(100, hunger);
       hydration = Math.min(100, hydration);
       happiness = Math.min(100, happiness);
