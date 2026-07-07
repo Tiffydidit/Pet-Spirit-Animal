@@ -62,7 +62,7 @@ function FloatingPlus({ visible, color }: FloatingPlusProps) {
         { color, opacity, transform: [{ translateY }] },
       ]}
     >
-      +100
+      +20
     </Animated.Text>
   );
 }
