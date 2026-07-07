@@ -17,9 +17,6 @@ import { authClient } from '@/lib/auth';
 
 interface BirthChart {
   sun_sign: string;
-  moon_sign: string;
-  rising_sign: string;
-  venus_sign: string;
 }
 
 interface MBTIData {
@@ -264,9 +261,6 @@ export default function ProfileScreen() {
 
   const chartRows = [
     { symbol: '☀️', label: 'Sun Sign', value: birth_chart?.sun_sign },
-    { symbol: '🌙', label: 'Moon Sign', value: birth_chart?.moon_sign },
-    { symbol: '⬆️', label: 'Rising Sign', value: birth_chart?.rising_sign },
-    { symbol: '♀️', label: 'Venus Sign', value: birth_chart?.venus_sign },
   ];
 
   return (
