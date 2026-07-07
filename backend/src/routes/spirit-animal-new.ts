@@ -429,6 +429,15 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
           moon_sign: user.moon_sign || null,
           rising_sign: user.rising_sign || null,
           venus_sign: user.venus_sign || null,
+          growth_stage: '1',
+          hunger: '10',
+          hydration: '10',
+          happiness: '10',
+          last_decay_at: now,
+          feed_presses_this_hour: '0',
+          water_presses_this_hour: '0',
+          play_presses_this_hour: '0',
+          hour_window_start: now,
         },
       }).execute();
 
