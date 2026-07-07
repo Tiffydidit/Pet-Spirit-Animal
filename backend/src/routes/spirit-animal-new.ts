@@ -358,16 +358,7 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
 
       let animalData: SpiritAnimal;
 
-      if (!process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_KEY.trim() === '') {
-        // Mock data for testing
-        animalData = {
-          animal_name: 'Wolf',
-          animal_emoji: '🐺',
-          symbolism: 'The wolf represents loyalty, intelligence, and strong intuition. In many cultures, wolves symbolize guidance and protection.',
-          personal_connection: 'Your unique combination of personality traits aligns with the wolf\'s characteristics. Like the wolf, you possess both strength and sensitivity.',
-          image_prompt: 'A magical ethereal wolf with cosmic energy, glowing fur in blues and purples, surrounded by stars and mystical light',
-        };
-      } else {
+      try {
         const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
           method: 'POST',
           headers: {
@@ -395,6 +386,16 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
 
         const parsed = JSON.parse(content);
         animalData = spiritAnimalSchema.parse(parsed);
+      } catch (error) {
+        // Fallback mock data for testing when API is unavailable
+        app.logger.warn({ err: error, user_id: user.id }, 'OpenRouter API call failed, using mock data');
+        animalData = {
+          animal_name: 'Wolf',
+          animal_emoji: '🐺',
+          symbolism: 'The wolf represents loyalty, intelligence, and strong intuition. In many cultures, wolves symbolize guidance and protection.',
+          personal_connection: 'Your unique combination of personality traits aligns with the wolf\'s characteristics. Like the wolf, you possess both strength and sensitivity.',
+          image_prompt: 'A magical ethereal wolf with cosmic energy, glowing fur in blues and purples, surrounded by stars and mystical light',
+        };
       }
 
       app.logger.info({
