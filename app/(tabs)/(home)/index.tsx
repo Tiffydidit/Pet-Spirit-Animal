@@ -16,6 +16,23 @@ import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { getDeviceId } from '@/utils/device';
 import { apiCall } from '@/utils/api';
 
+const INSPIRATIONAL_QUOTES = [
+  "\"The earth has music for those who listen.\" — Shakespeare",
+  "\"In every walk with nature, one receives far more than he seeks.\" — John Muir",
+  "\"Animals are such agreeable friends — they ask no questions, they pass no criticisms.\" — George Eliot",
+  "\"The greatness of a nation can be judged by the way its animals are treated.\" — Gandhi",
+  "\"Until one has loved an animal, a part of one's soul remains unawakened.\" — Anatole France",
+  "\"An animal's eyes have the power to speak a great language.\" — Martin Buber",
+  "\"The love for all living creatures is the most noble attribute of man.\" — Charles Darwin",
+  "\"Not all those who wander are lost.\" — J.R.R. Tolkien",
+  "\"In the middle of difficulty lies opportunity.\" — Albert Einstein",
+  "\"The best time to plant a tree was 20 years ago. The second best time is now.\" — Chinese Proverb",
+];
+
+function getRandomQuote(): string {
+  return INSPIRATIONAL_QUOTES[Math.floor(Math.random() * INSPIRATIONAL_QUOTES.length)];
+}
+
 interface SpiritAnimalData {
   animal_name: string;
   animal_emoji: string;
@@ -289,9 +306,8 @@ export default function HomeScreen() {
       console.log('[Home] Feed response status:', res.status);
       if (res.status === 429) {
         const body = await res.json().catch(() => ({}));
-        const msg = body.error ?? 'Come back later — your spirit animal needs rest!';
-        console.log('[Home] Feed rate limited:', msg);
-        setRateLimitMsg(msg);
+        console.log('[Home] Feed rate limited:', body.error);
+        setRateLimitMsg(`Thank you. That's enough yum, yums for now.\n\n${getRandomQuote()}`);
         return;
       }
       setRateLimitMsg('');
@@ -323,9 +339,8 @@ export default function HomeScreen() {
       console.log('[Home] Water response status:', res.status);
       if (res.status === 429) {
         const body = await res.json().catch(() => ({}));
-        const msg = body.error ?? 'Come back later — your spirit animal needs rest!';
-        console.log('[Home] Water rate limited:', msg);
-        setRateLimitMsg(msg);
+        console.log('[Home] Water rate limited:', body.error);
+        setRateLimitMsg(`That's enough water for now. Thanks!\n\n${getRandomQuote()}`);
         return;
       }
       setRateLimitMsg('');
@@ -357,9 +372,8 @@ export default function HomeScreen() {
       console.log('[Home] Play response status:', res.status);
       if (res.status === 429) {
         const body = await res.json().catch(() => ({}));
-        const msg = body.error ?? 'Come back later — your spirit animal needs rest!';
-        console.log('[Home] Play rate limited:', msg);
-        setRateLimitMsg(msg);
+        console.log('[Home] Play rate limited:', body.error);
+        setRateLimitMsg(`Thank you for playing with me. Let's have more fun together later.\n\n${getRandomQuote()}`);
         return;
       }
       setRateLimitMsg('');
@@ -497,7 +511,8 @@ export default function HomeScreen() {
 
         {rateLimitMsg ? (
           <View style={styles.rateLimitBanner}>
-            <Text style={styles.rateLimitText}>⏳ {rateLimitMsg}</Text>
+            <Text style={styles.rateLimitText}>{rateLimitMsg.split('\n\n')[0]}</Text>
+            <Text style={styles.rateLimitQuote}>{rateLimitMsg.split('\n\n')[1]}</Text>
           </View>
         ) : null}
       </ScrollView>
@@ -758,5 +773,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Nunito_600SemiBold',
     color: COLORS.accentGold,
     textAlign: 'center',
+  },
+  rateLimitQuote: {
+    fontSize: 12,
+    fontFamily: 'Nunito_400Regular',
+    color: COLORS.textTertiary,
+    textAlign: 'center',
+    fontStyle: 'italic',
+    marginTop: 6,
   },
 });
