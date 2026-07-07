@@ -165,22 +165,18 @@ const SPIRIT_ANIMAL_SYSTEM_PROMPT = `You are a master spirit animal oracle with 
 
 ---
 
-## PLANETARY INFLUENCE RULES FOR ASSIGNMENT
+## INPUT DIMENSIONS FOR ASSIGNMENT
 
 - **Sun sign** = core identity, life force, the hero's journey → primary driver of animal selection
-- **Moon sign** = emotional nature, instincts, what nurtures the soul → heavily influences the animal's emotional/nurturing traits; a water Moon can override a fire Sun toward a more emotionally resonant animal
-- **Rising/Ascendant** = outer persona, how they move through the world, physical presence → influences the animal's movement style and how it presents itself
-- **Venus sign** = what the person loves, values, and attracts → influences the animal's beauty, relationship, and creative traits
-
-When signs conflict (e.g., fire Sun but water Moon), choose the animal that bridges both energies or honors the Moon's deeper emotional truth, since the Moon represents the soul's needs.
+- **MBTI type** = cognitive style, personality architecture, how the person thinks and interacts → shapes which animal's traits align with their psychological nature
 
 ---
 
 ## ASSIGNMENT METHODOLOGY
 
-1. Identify the dominant element across all four placements (Sun, Moon, Rising, Venus)
+1. Identify the dominant element of the Sun sign (Fire, Earth, Water, Air)
 2. Find the MBTI cognitive cluster and its archetypal resonance
-3. Look for the animal whose elemental nature, planetary ruler, and MBTI resonance create the strongest convergence
+3. Look for the animal whose elemental nature and MBTI resonance create the strongest convergence
 4. Consider the unique story created by the combination — what is this person's mythological arc?
 5. Choose the single most resonant animal — not the most obvious, but the most true
 
@@ -344,24 +340,20 @@ export function registerSpiritAnimalRoutes(app: App, fastify: FastifyInstance) {
 
       app.logger.info({ user_id: user.id, mbti_type: user.mbti_type }, 'Calling AI to assign spirit animal');
 
-      const userMessage = `This person's complete astrological and personality profile:
-- Sun: ${user.sun_sign} (core identity, life force)
-- Moon: ${user.moon_sign || 'unknown'} (emotional nature, soul needs)
-- Rising/Ascendant: ${user.rising_sign || 'unknown'} (outer persona, how they move through the world)
-- Venus: ${user.venus_sign || 'unknown'} (what they love and value)
+      const userMessage = `This person's profile:
+- Sun Sign: ${user.sun_sign} (core identity, life force)
 - MBTI: ${user.mbti_type} (cognitive style and personality architecture)
 
 Using the spirit animal knowledge base above, assign the single most resonant spirit animal for this person. Consider:
-1. Which animal's elemental nature matches the dominant element in their chart?
-2. Which animal's planetary ruler aligns with their most prominent planetary placements?
-3. Which animal's MBTI resonance matches their type?
-4. What unique combination of their signs creates a specific archetypal story?
+1. Which animal's elemental nature matches their Sun sign?
+2. Which animal's MBTI resonance matches their type?
+3. How do these two dimensions create a specific archetypal story?
 
 Return ONLY a valid JSON object (no markdown, no code fences) with these exact keys:
 - animal_name: the animal's name (e.g. "Snow Leopard")
 - animal_emoji: a single emoji for the animal
 - symbolism: 3 rich paragraphs covering (1) this animal's spiritual symbolism and mythology across cultures, (2) its elemental and planetary associations, (3) what it teaches as a spirit guide
-- personal_connection: 3 paragraphs explaining specifically why THIS animal was chosen for THIS person — reference their exact signs by name (e.g. "Your Cancer Moon..."), explain how each placement maps to the animal's traits, and describe what this animal is here to teach them
+- personal_connection: 3 paragraphs explaining specifically why THIS animal was chosen for THIS person — reference their Sun sign and MBTI type, explain how each dimension maps to the animal's traits, and describe what this animal is here to teach them
 - image_prompt: a detailed DALL-E prompt for a magical, ethereal, watercolor illustration of this spirit animal in a cosmic/mystical setting with their dominant astrological element visible (fire/water/earth/air energy)`;
 
       let animalData: SpiritAnimal;
