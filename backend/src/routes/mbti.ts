@@ -25,6 +25,13 @@ const MBTI_QUESTIONS = [
   { id: 18, text: 'You feel more comfortable when...', option_a: 'Decisions are made and settled', option_b: 'Options are kept open', dimension: 'J/P' },
   { id: 19, text: 'Your workspace is usually...', option_a: 'Neat and organized', option_b: 'Creative and a bit cluttered', dimension: 'J/P' },
   { id: 20, text: 'Deadlines make you feel...', option_a: 'Motivated to plan ahead', option_b: 'Pressured but you work well under them', dimension: 'J/P' },
+  { id: 21, text: 'When meeting new people, you...', option_a: 'Introduce yourself confidently', option_b: 'Wait for others to approach you', dimension: 'E/I' },
+  { id: 22, text: 'You prefer conversations that are...', option_a: 'Grounded in real experiences', option_b: 'Exploring abstract ideas and theories', dimension: 'S/N' },
+  { id: 23, text: 'You are more naturally...', option_a: 'Skeptical and questioning', option_b: 'Trusting and accepting', dimension: 'T/F' },
+  { id: 24, text: 'When a plan changes unexpectedly, you...', option_a: 'Feel frustrated and need to re-plan', option_b: 'Adapt easily and go with the flow', dimension: 'J/P' },
+  { id: 25, text: 'You find it easier to...', option_a: 'Follow a set routine', option_b: 'Improvise as situations arise', dimension: 'J/P' },
+  { id: 26, text: 'You are more interested in...', option_a: 'How things work in practice', option_b: 'Why things work the way they do', dimension: 'S/N' },
+  { id: 27, text: 'When giving feedback, you tend to be...', option_a: 'Direct and honest, even if blunt', option_b: 'Gentle and encouraging', dimension: 'T/F' },
 ];
 
 const MBTI_DESCRIPTIONS: Record<string, string> = {

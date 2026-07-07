@@ -356,47 +356,33 @@ Return ONLY a valid JSON object (no markdown, no code fences) with these exact k
 - personal_connection: 3 paragraphs explaining specifically why THIS animal was chosen for THIS person — reference their Sun sign and MBTI type, explain how each dimension maps to the animal's traits, and describe what this animal is here to teach them
 - image_prompt: a detailed DALL-E prompt for a magical, ethereal, watercolor illustration of this spirit animal in a cosmic/mystical setting with their dominant astrological element visible (fire/water/earth/air energy)`;
 
-      let animalData: SpiritAnimal;
+      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'google/gemini-2.5-flash',
+          messages: [
+            { role: 'system', content: SPIRIT_ANIMAL_SYSTEM_PROMPT },
+            { role: 'user', content: userMessage },
+          ],
+        }),
+      });
 
-      try {
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model: 'google/gemini-2.5-flash',
-            messages: [
-              { role: 'system', content: SPIRIT_ANIMAL_SYSTEM_PROMPT },
-              { role: 'user', content: userMessage },
-            ],
-          }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`OpenRouter API error: ${response.status}`);
-        }
-
-        const data = await response.json() as { choices: Array<{ message: { content: string } }> };
-        let content = data.choices[0].message.content;
-
-        // Strip markdown code fences
-        content = content.replace(/^```json\s*/, '').replace(/```$/, '').trim();
-
-        const parsed = JSON.parse(content);
-        animalData = spiritAnimalSchema.parse(parsed);
-      } catch (error) {
-        // Fallback mock data for testing when API is unavailable
-        app.logger.warn({ err: error, user_id: user.id }, 'OpenRouter API call failed, using mock data');
-        animalData = {
-          animal_name: 'Wolf',
-          animal_emoji: '🐺',
-          symbolism: 'The wolf represents loyalty, intelligence, and strong intuition. In many cultures, wolves symbolize guidance and protection.',
-          personal_connection: 'Your unique combination of personality traits aligns with the wolf\'s characteristics. Like the wolf, you possess both strength and sensitivity.',
-          image_prompt: 'A magical ethereal wolf with cosmic energy, glowing fur in blues and purples, surrounded by stars and mystical light',
-        };
+      if (!response.ok) {
+        throw new Error(`OpenRouter API error: ${response.status}`);
       }
+
+      const data = await response.json() as { choices: Array<{ message: { content: string } }> };
+      let content = data.choices[0].message.content;
+
+      // Strip markdown code fences
+      content = content.replace(/^```json\s*/, '').replace(/```$/, '').trim();
+
+      const parsed = JSON.parse(content);
+      const animalData = spiritAnimalSchema.parse(parsed);
 
       app.logger.info({
         user_id: user.id,
