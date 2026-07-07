@@ -311,7 +311,7 @@ export default function HomeScreen() {
   if (loading) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Spirit Pal', headerShown: false }} />
+        <Stack.Screen options={{ title: 'Pet Spirit Animal', headerShown: false }} />
         <View style={[styles.container, { paddingTop: insets.top }]}>
           <StarField count={40} />
           <View style={styles.loadingContainer}>
@@ -326,7 +326,7 @@ export default function HomeScreen() {
   if (!animal) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Spirit Pal', headerShown: false }} />
+        <Stack.Screen options={{ title: 'Pet Spirit Animal', headerShown: false }} />
         <View style={[styles.container, { paddingTop: insets.top }]}>
           <StarField count={40} />
           <View style={styles.loadingContainer}>
@@ -352,7 +352,7 @@ export default function HomeScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Spirit Pal', headerShown: false }} />
+      <Stack.Screen options={{ title: 'Pet Spirit Animal', headerShown: false }} />
       <Animated.View style={[styles.container, { opacity: screenFade }]}>
         <StarField count={40} />
         <ScrollView

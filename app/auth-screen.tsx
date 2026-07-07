@@ -171,7 +171,7 @@ export default function AuthScreen() {
           {/* Header */}
           <View style={styles.header}>
             <Text style={styles.emoji}>🔮</Text>
-            <Text style={styles.title}>Spirit Pal</Text>
+            <Text style={styles.title}>Pet Spirit Animal</Text>
             <Text style={styles.subtitle}>Discover your cosmic companion</Text>
           </View>
 

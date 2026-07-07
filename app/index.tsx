@@ -104,7 +104,7 @@ export default function EntryScreen() {
         }}
       >
         <Text style={styles.emoji}>🔮</Text>
-        <Text style={styles.title}>Spirit Pal</Text>
+        <Text style={styles.title}>Pet Spirit Animal</Text>
         <Animated.Text style={[styles.subtitle, { opacity: subtitleOpacity }]}>
           Discover your cosmic companion
         </Animated.Text>
